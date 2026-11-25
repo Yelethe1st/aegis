@@ -8,8 +8,8 @@ Kubernetes controllers own Pods, endpoints and rollout mechanics. The CLI render
 reviewable manifests; it does not apply them or bypass GitOps.
 
 The first API exposes image, TCP port, replicas and CPU/memory requests/limits.
-It uses native rolling Deployments. Exposure, HPA and canary fields from the master
-plan are not implemented yet. CLI validation rejects unknown fields; Kubernetes
+It uses native rolling Deployments. Exposure, HPA and canary fields from the target
+API in ADR 0003 are not implemented yet. CLI validation rejects unknown fields; Kubernetes
 clients should use strict field validation because unknown CRD fields can otherwise
 be pruned. TCP probes establish reachability, not business-level health.
 

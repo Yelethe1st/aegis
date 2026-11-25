@@ -1,0 +1,107 @@
+# Aegis
+
+Aegis is a Kubernetes-native internal developer platform written in Go. A
+developer writes a short `PlatformApplication` custom resource; the Aegis
+controller creates and maintains a hardened Deployment and ClusterIP Service in
+the same namespace and reports readiness in the resource's status.
+
+```
+Developer → aegisctl render/validate → reviewed YAML → Git → Argo CD
+         → PlatformApplication → Aegis controller → Deployment + Service → Pods
+```
+
+Scope, architecture and priorities: [docs/adr/](docs/adr/) (start with ADR
+0003). Current state per area: [docs/roadmap.md](docs/roadmap.md).
+
+## Policy: industry standard by default
+
+Use the standard tool or pattern of the Kubernetes/Go ecosystem by default. A
+non-standard approach is allowed only if it's written down in `docs/adr/` (a
+short ADR: context, decision, why the standard doesn't fit). If there's no ADR,
+flag the deviation and propose migrating. Treat undocumented deviations in the
+repo as technical debt to fix, not choices to keep.
+
+## Rules for every change
+
+1. Say which build stage the task belongs to (from the reference table below).
+2. Name the specific reference doc(s) and section(s) the approach follows.
+3. If the request or the existing code departs from that guidance, say so
+   plainly, explain the trade-off, and recommend the conforming approach. Don't
+   silently go along with a non-standard pattern.
+4. If unsure what the current docs say (APIs and flags change between
+   versions), say so and say what to check instead of guessing. Never invent
+   doc sections, flags or API fields.
+5. End each answer with a short "References" list.
+
+## Project rules (override general advice)
+
+- `aegisctl` must never write to the cluster. All changes go through Git and
+  Argo CD.
+- The reconciler must stay safe to rerun: no side effects on repeated runs, and
+  cleanup through owner references and finalizers.
+- Workloads must meet the Pod Security "restricted" profile (non-root UID
+  10001, read-only root filesystem).
+- Tenant isolation must not regress. Changes touching RBAC, quotas or network
+  policy need an isolation test across two tenants (e.g. `team-payments` and
+  `team-orders`).
+- Secret-scanning output must never print secret values.
+
+## Reference docs by stage
+
+| Stage | Primary references |
+|---|---|
+| CRD design and API versioning | Kubebuilder Book (validation/default markers, multi-version APIs, conversion webhooks); Kubernetes docs: CustomResourceDefinitions (structural schemas, CEL `x-kubernetes-validations`, status subresource); Kubernetes API Conventions (kubernetes/community `api-conventions.md`) |
+| Controller / reconciler | Kubebuilder Book (reconcile loop, "Using Finalizers"); controller-runtime GoDoc (`SetControllerReference`, `CreateOrUpdate`, `Owns()`, predicates, manager `LeaderElection` options); Operator SDK "Best Practices"; API Conventions for `metav1.Condition`, `observedGeneration`, reason naming |
+| Controller testing | Three layers, all required: (1) unit tests for pure logic (the fake client is allowed only here); (2) envtest integration tests with the generated CRDs for defaulting, validation, status subresource, finalizers and owner references; (3) Kind-based e2e tests with Ginkgo/Gomega for GC, networking, tenant isolation and the GitOps flow. envtest has no garbage collector, so GC assertions belong in e2e. |
+| Workload hardening | Kubernetes docs: Pod Security Standards ("restricted" profile), Pod Security Admission, Configure a Security Context |
+| Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart) |
+| aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
+| GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options |
+| Supply chain | Trivy docs (image scanning, secret scanning, SBOM); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
+| Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
+| Roadmap: EKS | EKS Best Practices Guide |
+| Roadmap: external secrets | External Secrets Operator docs |
+| Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
+| Roadmap: progressive delivery | Argo Rollouts docs |
+
+## Response format
+
+For each task:
+
+1. **Stage:** which row of the table applies
+2. **Approach:** what will be done and why, tied to the reference guidance
+3. **Deviations or risks:** anything that departs from best practice or the
+   project rules
+4. **Code / config**
+5. **How to verify:** exact tests or make targets (e.g. `make test`,
+   `make test-gitops`, `make test-isolation`)
+6. **References:** docs and sections used
+
+## Known deviations
+
+What the repo does not meet yet. Remove each entry when its task is merged.
+
+- **aegisctl uses stdlib `flag`, not Cobra/pflag.** No help tree, shell
+  completion or `--version`. Migration task 2.
+- **No envtest integration layer.** Controller tests use the fake client only,
+  so API-server defaulting, schema/CEL validation and the status subresource are
+  untested against a real API server. Migration task 1.
+- **No kubeconform.** `aegisctl validate` and CI check only strict decoding plus
+  `Validate()`; no JSON-schema layer. Migration task 3.
+- **e2e tests are Python and shell, not Ginkgo/Gomega.**
+  `scripts/smoke-test.sh`, `scripts/isolation-test.py` and `scripts/gitops.py`
+  cover GC, isolation and GitOps on Kind but are outside the Go test toolchain.
+  No migration task scheduled yet.
+
+## Commands
+
+```sh
+make test build        # unit tests (race + vet) and binaries
+make generate          # CRD and deep-copy code via pinned controller-gen
+make manifests         # validate Kustomize assembly
+make local-up          # Kind cluster, Calico, controller, sample tenants
+make test-isolation    # two-tenant RBAC, network and quota tests
+make gitops-up && make test-gitops
+make security-check    # Trivy gates and SBOMs
+make local-down
+```
