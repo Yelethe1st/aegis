@@ -83,9 +83,6 @@ What the repo does not meet yet. Remove each entry when its task is merged.
 
 - **aegisctl uses stdlib `flag`, not Cobra/pflag.** No help tree, shell
   completion or `--version`. Migration task 2.
-- **No envtest integration layer.** Controller tests use the fake client only,
-  so API-server defaulting, schema/CEL validation and the status subresource are
-  untested against a real API server. Migration task 1.
 - **No kubeconform.** `aegisctl validate` and CI check only strict decoding plus
   `Validate()`; no JSON-schema layer. Migration task 3.
 - **e2e tests are Python and shell, not Ginkgo/Gomega.**
@@ -97,6 +94,7 @@ What the repo does not meet yet. Remove each entry when its task is merged.
 
 ```sh
 make test build        # unit tests (race + vet) and binaries
+make test-integration  # envtest: real API server + generated CRD (downloads binaries to bin/envtest)
 make generate          # CRD and deep-copy code via pinned controller-gen
 make manifests         # validate Kustomize assembly
 make local-up          # Kind cluster, Calico, controller, sample tenants

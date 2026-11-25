@@ -1,7 +1,13 @@
 SHELL := /bin/sh
 IMAGE ?= aegis-controller:dev
 CONTROLLER_GEN = go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.20.0
-.PHONY: generate test build fmt manifests install local-up local-down tools test-isolation gitops-up test-gitops security-tools security-check test-security
+# setup-envtest from controller-runtime's release-0.23 branch (matches go.mod),
+# pinned to its last tools/setup-envtest commit. ENVTEST_K8S_VERSION matches
+# the k8s.io/* v0.35 libraries.
+SETUP_ENVTEST = go run sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.0.0-20251218032627-56d9e70af999
+ENVTEST_K8S_VERSION ?= 1.35.0
+ENVTEST_DIR = $(CURDIR)/bin/envtest
+.PHONY: generate test test-integration envtest build fmt manifests install local-up local-down tools test-isolation gitops-up test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object paths=./api/... crd:crdVersions=v1 output:crd:artifacts:config=config/crd
@@ -12,6 +18,14 @@ fmt:
 test:
 	go test -race ./...
 	go vet ./...
+
+envtest:
+	$(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(ENVTEST_DIR) -p path
+
+test-integration:
+	KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(ENVTEST_DIR) -p path)" \
+		go test -race -tags integration -count=1 ./internal/controller/...
+	go vet -tags integration ./...
 
 build:
 	go build -o bin/aegis-controller ./cmd/controller

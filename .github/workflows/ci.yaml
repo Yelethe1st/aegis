@@ -19,6 +19,9 @@ jobs:
       - run: test -z "$(gofmt -l api cmd internal examples)"
       - run: make test build generate
       - run: git diff --exit-code -- api config/crd
+      # After the drift check, so envtest loads the committed, up-to-date CRD.
+      - name: envtest integration tests
+        run: make test-integration
       - run: make manifests
   security:
     runs-on: ubuntu-latest
