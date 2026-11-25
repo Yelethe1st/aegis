@@ -1,4 +1,4 @@
-FROM alpine:3.22
+FROM alpine:3.24
 RUN apk add --no-cache git git-daemon
 USER 10001:10001
 EXPOSE 9418
