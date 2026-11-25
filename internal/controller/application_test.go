@@ -99,8 +99,8 @@ func TestDoesNotAdoptOrDeleteForeignResources(t *testing.T) {
 	}
 	var a platform.PlatformApplication
 	get(t, c, &a)
-	condition := meta.FindStatusCondition(a.Status.Conditions, "Ready")
-	if condition == nil || condition.Reason != "ReconcileFailed" {
+	condition := meta.FindStatusCondition(a.Status.Conditions, platform.ConditionReady)
+	if condition == nil || condition.Reason != platform.ReasonReconcileFailed {
 		t.Fatal("missing failure condition")
 	}
 	if err := c.Delete(ctx, &a); err != nil {
@@ -126,7 +126,7 @@ func TestReadinessAndDeletion(t *testing.T) {
 	reconcile(t, r)
 	var a platform.PlatformApplication
 	get(t, c, &a)
-	if !meta.IsStatusConditionTrue(a.Status.Conditions, "Ready") {
+	if !meta.IsStatusConditionTrue(a.Status.Conditions, platform.ConditionReady) {
 		t.Fatal("expected ready")
 	}
 	if err := c.Delete(ctx, &a); err != nil {
@@ -183,8 +183,8 @@ func TestInvalidSpecDoesNotCreateWorkload(t *testing.T) {
 	}
 	reconcile(t, r)
 	get(t, c, &a)
-	condition := meta.FindStatusCondition(a.Status.Conditions, "Ready")
-	if condition == nil || condition.Reason != "InvalidSpec" {
+	condition := meta.FindStatusCondition(a.Status.Conditions, platform.ConditionReady)
+	if condition == nil || condition.Reason != platform.ReasonInvalidSpec {
 		t.Fatal("invalid spec not reported")
 	}
 	if err := c.Get(ctx, key, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
@@ -228,7 +228,7 @@ func TestStaleDeploymentCannotReportReady(t *testing.T) {
 	reconcile(t, r)
 	var a platform.PlatformApplication
 	get(t, c, &a)
-	if meta.IsStatusConditionTrue(a.Status.Conditions, "Ready") {
+	if meta.IsStatusConditionTrue(a.Status.Conditions, platform.ConditionReady) {
 		t.Fatal("stale Deployment reported ready")
 	}
 }

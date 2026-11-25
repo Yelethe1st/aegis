@@ -34,7 +34,7 @@ func summarize(a *platform.PlatformApplication) applicationStatus {
 		desired = *a.Spec.Replicas
 	}
 	s := applicationStatus{Namespace: a.Namespace, Name: a.Name, State: "Unknown", Generation: a.Generation, ObservedGeneration: a.Status.ObservedGeneration, DesiredReplicas: desired, ReadyReplicas: a.Status.ReadyReplicas, Conditions: a.Status.Conditions}
-	c := meta.FindStatusCondition(a.Status.Conditions, "Ready")
+	c := meta.FindStatusCondition(a.Status.Conditions, platform.ConditionReady)
 	switch {
 	case a.DeletionTimestamp != nil:
 		s.State = "Terminating"
