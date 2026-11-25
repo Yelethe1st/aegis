@@ -1,0 +1,43 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aegis-controller
+rules:
+  - apiGroups: [platform.aegis.dev]
+    resources: [platformapplications]
+    verbs: [get, list, watch, update, patch]
+  - apiGroups: [platform.aegis.dev]
+    resources: [platformapplications/status, platformapplications/finalizers]
+    verbs: [get, update, patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: ['']
+    resources: [services]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aegis-controller
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: aegis-controller}
+subjects:
+  - {kind: ServiceAccount, name: aegis-controller, namespace: aegis-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: aegis-leader-election, namespace: aegis-system}
+rules:
+  - apiGroups: ['']
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: aegis-leader-election, namespace: aegis-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: aegis-leader-election}
+subjects:
+  - {kind: ServiceAccount, name: aegis-controller, namespace: aegis-system}

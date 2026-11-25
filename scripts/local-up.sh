@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PWD/bin:$PATH"
+for tool in docker kind kubectl curl shasum; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
+kind_version=$(kind version | awk '{print $2}')
+case "$kind_version" in
+  v0.[0-9].*|v0.1[0-9].*|v0.2[0-9].*|v0.30.*)
+    echo 'Kind v0.31.0+ is required. Run make tools.' >&2; exit 1 ;;
+esac
+if ! kind get clusters | grep -qx aegis; then
+  kind create cluster --name aegis --config deploy/kind/cluster.yaml --image kindest/node:v1.35.0
+fi
+kind export kubeconfig --name aegis
+./scripts/install-calico.sh
+docker build -t aegis-controller:dev .
+docker build -t aegis-hello:dev -f examples/hello/Dockerfile .
+kind load docker-image --name aegis aegis-controller:dev aegis-hello:dev
+kubectl --context kind-aegis apply -k config/default
+kubectl --context kind-aegis wait --for=condition=Established crd/platformapplications.platform.aegis.dev --timeout=60s
+kubectl --context kind-aegis rollout restart deployment/aegis-controller -n aegis-system
+kubectl --context kind-aegis rollout status deployment/aegis-controller -n aegis-system --timeout=120s
+kubectl --context kind-aegis apply -f config/tenants
+# Wait for each tenant's custom-resource quota accounting before admission.
+for tenant in team-payments team-orders; do
+  kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.used.count/platformapplications\.platform\.aegis\.dev}' resourcequota/tenant-budget --timeout=360s
+done
+# Once Argo owns an application, Git is the only desired-state writer.
+for tenant in payments orders; do
+  if kubectl --context kind-aegis -n argocd get application "aegis-$tenant-dev" >/dev/null 2>&1; then
+    echo "Argo CD manages team-$tenant/hello; skipping direct sample apply"
+  else
+    sample=config/samples/application.yaml
+    [ "$tenant" = payments ] || sample=config/samples/orders.yaml
+    kubectl --context kind-aegis apply --validate=strict -f "$sample"
+  fi
+done
+for tenant in team-payments team-orders; do
+  kubectl --context kind-aegis -n "$tenant" wait --for=create platformapplication/hello --timeout=180s
+  kubectl --context kind-aegis -n "$tenant" wait --for=condition=Ready platformapplication/hello --timeout=180s
+done
+echo 'Ready. Run: kubectl --context kind-aegis -n team-payments port-forward service/hello 8080:8080'

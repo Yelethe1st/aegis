@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: gomod
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directories: [/, /examples/hello, /examples/probe, /examples/git-server]
+    schedule: {interval: weekly}

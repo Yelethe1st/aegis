@@ -1,0 +1,29 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: aegis-gitops, namespace: team-payments}
+rules:
+  - apiGroups: [platform.aegis.dev]
+    resources: [platformapplications]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: aegis-gitops, namespace: team-payments}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: aegis-gitops}
+subjects:
+  - {kind: ServiceAccount, name: argocd-application-controller, namespace: argocd}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: aegis-gitops, namespace: team-orders}
+rules:
+  - apiGroups: [platform.aegis.dev]
+    resources: [platformapplications]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: aegis-gitops, namespace: team-orders}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: aegis-gitops}
+subjects:
+  - {kind: ServiceAccount, name: argocd-application-controller, namespace: argocd}

@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-payments
+  labels:
+    platform.aegis.dev/tenant: team-payments
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: tenant-budget, namespace: team-payments}
+spec:
+  hard:
+    requests.cpu: '2'
+    requests.memory: 2Gi
+    limits.cpu: '4'
+    limits.memory: 4Gi
+    pods: '20'
+    services: '10'
+    count/platformapplications.platform.aegis.dev: '10'
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: defaults, namespace: team-payments}
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 100m, memory: 64Mi}
+      default: {cpu: 500m, memory: 128Mi}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tenant-isolation, namespace: team-payments}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {}}]
+  egress:
+    - to: [{podSelector: {}}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: developer, namespace: team-payments}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: developer, namespace: team-payments}
+rules:
+  - apiGroups: [platform.aegis.dev]
+    resources: [platformapplications]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [pods, pods/log, services, events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: developer, namespace: team-payments}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: developer}
+subjects:
+  - {kind: ServiceAccount, name: developer, namespace: team-payments}

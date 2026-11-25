@@ -1,0 +1,82 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {
+        "name": "aegis-payments-dev",
+        "namespace": "argocd"
+      },
+      "spec": {
+        "project": "team-payments",
+        "source": {
+          "repoURL": "git://aegis-git.argocd.svc.cluster.local:9418/repo.git",
+          "targetRevision": "main",
+          "path": "environments/dev/team-payments"
+        },
+        "destination": {
+          "server": "https://kubernetes.default.svc",
+          "namespace": "team-payments"
+        },
+        "syncPolicy": {
+          "automated": {
+            "prune": true,
+            "selfHeal": true,
+            "allowEmpty": false
+          },
+          "syncOptions": [
+            "FailOnSharedResource=true"
+          ],
+          "retry": {
+            "limit": 3,
+            "backoff": {
+              "duration": "5s",
+              "factor": 2,
+              "maxDuration": "30s"
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {
+        "name": "aegis-orders-dev",
+        "namespace": "argocd"
+      },
+      "spec": {
+        "project": "team-orders",
+        "source": {
+          "repoURL": "git://aegis-git.argocd.svc.cluster.local:9418/repo.git",
+          "targetRevision": "main",
+          "path": "environments/dev/team-orders"
+        },
+        "destination": {
+          "server": "https://kubernetes.default.svc",
+          "namespace": "team-orders"
+        },
+        "syncPolicy": {
+          "automated": {
+            "prune": true,
+            "selfHeal": true,
+            "allowEmpty": false
+          },
+          "syncOptions": [
+            "FailOnSharedResource=true"
+          ],
+          "retry": {
+            "limit": 3,
+            "backoff": {
+              "duration": "5s",
+              "factor": 2,
+              "maxDuration": "30s"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

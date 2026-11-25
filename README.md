@@ -1,0 +1,138 @@
+# Aegis
+
+A Kubernetes-native internal developer platform built on
+[custom resources](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/)
+and [controllers](https://kubernetes.io/docs/concepts/architecture/controller/),
+as described in the official Kubernetes documentation.
+Developers declare a `PlatformApplication`; a Go controller converges a hardened
+Deployment and ClusterIP Service in the same namespace.
+
+This repository implements the **local control plane, tenant isolation and GitOps
+workflow**. AWS/EKS, hosted Git integration, external secrets, full observability
+and progressive delivery remain subsequent milestones. See the complete
+[implementation roadmap](docs/roadmap.md).
+
+```mermaid
+flowchart LR
+    Developer --> CLI["aegisctl render / validate"]
+    CLI --> YAML[Reviewed application YAML]
+    YAML --> Git[Git repository]
+    Git --> Argo[Argo CD]
+    Argo --> CR[PlatformApplication]
+    CR --> Controller[Aegis controller]
+    Controller --> Deployment
+    Controller --> Service
+    Deployment --> Pods
+    Controller --> Status[Readiness and conditions]
+```
+
+Implemented: versioned CRD with defaults and validation; idempotent reconciliation;
+owner-reference protection; finalizer cleanup; failure conditions; leader election;
+non-root workloads; local tenant RBAC/quotas/policy manifests; render/validate and read-only status CLI;
+Go tests; GitHub Actions workflow; Docker and Kind setup; two-tenant isolation tests;
+Argo CD Core with scoped projects, health reporting, self-healing and Git revert;
+image vulnerability gates, redacted secret checks and CycloneDX SBOMs.
+
+## Local quickstart
+
+Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.26.11+, Make, curl and
+shasum. Isolation tests also require Python 3. The local setup creates a two-node
+cluster named `aegis` with Calico VXLAN networking, exports its kubeconfig and
+builds two images.
+Set `KUBECONFIG` to a separate path to keep your default kubeconfig untouched.
+Initial custom-resource quota accounting can take several minutes. It creates no AWS
+resources. Allow enough Docker memory for two Kubernetes nodes and image builds.
+
+```sh
+make tools                    # installs pinned Kind in ./bin
+make test build
+make local-up
+kubectl --context kind-aegis -n team-payments get papp,pods,services
+kubectl --context kind-aegis -n team-payments port-forward service/hello 8080:8080
+# In another terminal:
+curl http://localhost:8080
+```
+
+Expect `Hello from Aegis`. The workload exposes TCP 8080, runs as UID 10001, and
+requires no writable filesystem. To render a declaration for review:
+
+```sh
+./bin/aegisctl render --name payments --namespace team-payments \
+  --image registry.example.com/payments:v1 > payments.yaml
+./bin/aegisctl validate payments.yaml
+```
+
+Inspect an existing application:
+
+```sh
+./bin/aegisctl status --name hello --namespace team-payments --context kind-aegis
+```
+
+Add `--output json --require-ready` for a scriptable readiness check. See [application status](docs/application-status.md).
+
+The CLI does not write to Kubernetes. Submit declarations through your reviewed
+GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
+To try the complete local Git-to-cluster path, run `make gitops-up` after
+`make local-up`, then follow the [GitOps workflow](gitops/README.md). The local fixture
+requires Python 3 and Git and creates no hosted repository.
+For shared environments, publish images and use immutable digests. Local `:dev`
+tags are intentionally limited to the Kind demonstration.
+
+## Development and verification
+
+```sh
+make generate                 # pinned controller-gen; CRD and deep-copy code
+make test                     # Go race detector and vet
+make build                    # bin/aegis-controller and bin/aegisctl
+make manifests                # validate Kustomize assembly
+make security-tools           # install checksum-pinned Trivy
+make test-security            # prove vulnerable image/secret rejection
+make security-check           # scan source and rebuilt release images, emit SBOMs
+./scripts/smoke-test.sh        # mutates only the Kind sample application
+make test-isolation            # RBAC, network isolation and quotas in both tenants
+make gitops-up                 # hand application declarations to Argo CD
+make test-gitops               # commits, drift repair, health, revert and prune
+make local-down               # deletes the entire aegis Kind cluster
+```
+
+The smoke test checks scaling, Service recreation, controller restart and finalized
+deletion/recreation. Unit tests exercise ownership conflicts, partial API failure,
+invalid specifications, drift correction and readiness. Generated code is included
+and checked for drift in CI. CI has not run on a hosted repository until this code
+is pushed. For local controller debugging, install the CRD, stop the in-cluster
+controller, and run `go run ./cmd/controller --leader-elect=false` against a lab
+kubeconfig; never run two non-electing writers against the same applications.
+
+## Contract and limitations
+
+- API: `platform.aegis.dev/v1alpha1`, namespaced `PlatformApplication` (`papp`).
+  Fields: `image`, `port` (default 8080), `replicas` (default 1, range 0–100), and
+  CPU/memory `resources`. Defaults: requests 100m/64Mi, limits 500m/128Mi.
+- Generated workloads use native rolling updates and TCP probes. A Ready condition
+  means the desired Deployment revision has its requested available replicas; it
+  does not establish application correctness or an SLO. Zero replicas is valid.
+- Aegis refuses to adopt same-name resources owned by someone else. Managed
+  resources stay in the CR namespace. The controller is trusted across namespaces.
+- Kind runs pinned Calico with enforced tenant NetworkPolicies. The isolation suite
+  tests cross-node DNS, allowed/blocked HTTP, developer RBAC and quota rejection.
+  See [tenant isolation](docs/security/tenant-isolation.md) for scope and limits.
+  Recreate older kindnet labs before using this setup.
+- Ingress/TLS, HPA, canary fields, external secrets, databases and restore workflows
+  are not yet supported. Use strict server validation to catch unknown fields.
+- The controller exposes health probes and loopback-only standard runtime metrics;
+  Prometheus/Grafana/Loki/OTel installation and alert rules are pending.
+- Cloud resources, deployment to an existing cluster and production readiness are
+  outside the verified local foundation. No benchmark or recovery figures are
+  claimed without measurements.
+
+See the [security pipeline](docs/security/supply-chain.md) for gate policy, artifacts
+and reproduction commands.
+
+See [local platform validation](docs/validation.md) and
+[GitOps validation](docs/validation-gitops.md), and
+[security validation](docs/validation-security.md) for tested behavior and limits.
+
+Read the [ownership ADR](docs/adr/0001-ownership-and-api.md),
+[GitOps workflow](gitops/README.md),
+[troubleshooting runbook](docs/runbooks/application-not-ready.md) and
+[roadmap](docs/roadmap.md) before extending the platform.

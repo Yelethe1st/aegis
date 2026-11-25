@@ -1,0 +1,60 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "AppProject",
+      "metadata": {
+        "name": "team-payments",
+        "namespace": "argocd"
+      },
+      "spec": {
+        "description": "Aegis payments declarations only",
+        "sourceRepos": [
+          "git://aegis-git.argocd.svc.cluster.local:9418/repo.git"
+        ],
+        "destinations": [
+          {
+            "server": "https://kubernetes.default.svc",
+            "namespace": "team-payments"
+          }
+        ],
+        "clusterResourceWhitelist": [],
+        "namespaceResourceWhitelist": [
+          {
+            "group": "platform.aegis.dev",
+            "kind": "PlatformApplication"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "AppProject",
+      "metadata": {
+        "name": "team-orders",
+        "namespace": "argocd"
+      },
+      "spec": {
+        "description": "Aegis orders declarations only",
+        "sourceRepos": [
+          "git://aegis-git.argocd.svc.cluster.local:9418/repo.git"
+        ],
+        "destinations": [
+          {
+            "server": "https://kubernetes.default.svc",
+            "namespace": "team-orders"
+          }
+        ],
+        "clusterResourceWhitelist": [],
+        "namespaceResourceWhitelist": [
+          {
+            "group": "platform.aegis.dev",
+            "kind": "PlatformApplication"
+          }
+        ]
+      }
+    }
+  ]
+}

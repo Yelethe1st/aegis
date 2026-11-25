@@ -1,0 +1,12 @@
+/bin/
+.env
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfplan
+coverage.out
+.DS_Store
+
+__pycache__/
+
+.local/

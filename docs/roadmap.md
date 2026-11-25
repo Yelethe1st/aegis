@@ -1,0 +1,36 @@
+# Aegis implementation roadmap
+
+This roadmap tracks Aegis implementation milestones and the evidence needed to
+complete them. The control plane builds on Kubernetes
+[custom resources](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/)
+and [controllers](https://kubernetes.io/docs/concepts/architecture/controller/).
+Project-specific capabilities and priorities are listed below; local test results
+do not establish production readiness. See [validation evidence](validation.md).
+
+| Platform area | Current state | Next acceptance evidence |
+| --- | --- | --- |
+| Source workflow | CI file and local repository files | Remote repository, protected branches, release tags |
+| CI | Go checks, Kind/GitOps tests, image vulnerability gates, redacted secret checks, SBOMs and pinned Actions | Hosted required checks, ECR digest publication, OIDC, signing/provenance |
+| GitOps | Argo CD Core, tenant projects and write RBAC, real local Git fixture, health checks and integration suite | Hosted Git authentication/PR controls, staging/production promotion and immutable registry images |
+| Cloud/IaC | Design boundary only | Terraform VPC/EKS/ECR modules, remote state locking, IAM, plans, teardown and cost evidence |
+| Runtime | CRD, Deployment/Service controller, container, Kind workflow | Helm packaging, environment overlays, storage contracts |
+| Network/TLS | ClusterIP, Calico VXLAN and bidirectional isolation test suite | ingress/Gateway, DNS, TLS and connectivity runbook |
+| Identity/secrets | Scoped developer RBAC, hardened workloads | EKS workload identity, External Secrets, Secrets Manager and rotation experiment |
+| Observability | Structured controller logs, standard runtime metrics, health/status | Prometheus/Grafana/Loki/OTel, SLOs, alerts, dashboards and incident evidence |
+| Policy | Schema/runtime validation and pod security | Image policy, Kyverno/OPA, scan denial, signed admission, runtime security |
+| Tenancy | Two tenants, quotas, LimitRange, RBAC and executable network/admission tests | Noisy-neighbour load experiment; onboarding lifecycle |
+| Control plane | Create/update/delete, ownership, finalizer, conditions, retries, leader election | Broader conflict/API-failure tests, scale benchmarks and version migration |
+| Delivery | Native Deployment rolling updates | Argo Rollouts canary analysis, traffic routing and measured abort/recovery |
+| Scaling | Manual replicas, bounded resources | HPA, 10/50/100 app measurements, KEDA and Karpenter |
+| Data | Not implemented | PostgreSQL/migrations/secrets, persistence, backup integrity |
+| Recovery | Stateless controller/Service lifecycle exercise | Node/API outage, Velero and database restore, measured RPO/RTO, chaos tooling |
+| Mesh | Retained backlog | Istio/mTLS, gateway/orders/payments, latency injection and retry-budget study |
+| Developer experience | Render/validate CLI and read-only tenant application status with generation-aware readiness | Live-cluster status evidence, workload diagnostics, safe GitOps updates, templates, SSO and optional Backstage |
+| FinOps | No cloud resources created | Budgets, teardown verification, OpenCost/Kubecost and measured attribution |
+| Advanced operations | Retained backlog | ApplicationSet/multi-cluster, upgrade/drift exercises and runtime/eBPF tooling |
+
+Delivery order: local lifecycle, tenant boundaries and local GitOps → hosted delivery and
+supply chain → AWS foundations → observability and incident exercise → progressive
+delivery, scaling and restore → retained advanced experiments. Each stage needs
+reproducible instructions and actual evidence before being marked complete.
+

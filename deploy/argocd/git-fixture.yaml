@@ -1,0 +1,56 @@
+# Local-only read-only Git fixture. Administrators publish via kubectl exec.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: aegis-git, namespace: argocd}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: aegis-git}
+  template:
+    metadata:
+      labels: {app: aegis-git}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: git
+          image: aegis-git:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{name: git, containerPort: 9418}]
+          readinessProbe:
+            tcpSocket: {port: git}
+          resources:
+            requests: {cpu: 25m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: repository, mountPath: /git}]
+      volumes: [{name: repository, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: aegis-git, namespace: argocd}
+spec:
+  selector: {app: aegis-git}
+  ports: [{name: git, port: 9418, targetPort: git}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: aegis-git, namespace: argocd}
+spec:
+  podSelector:
+    matchLabels: {app: aegis-git}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: argocd-repo-server}
+      ports: [{protocol: TCP, port: 9418}]
+  egress: []

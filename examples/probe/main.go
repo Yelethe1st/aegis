@@ -1,0 +1,88 @@
+// probe is a disposable integration-test client, never part of a tenant workload.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func run(args []string) error {
+	if len(args) == 1 && args[0] == "hold" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		<-ctx.Done()
+		return nil
+	}
+	if len(args) != 2 {
+		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET")
+	}
+	mode, target := args[0], args[1]
+	if mode == "dns-udp" || mode == "dns-tcp" {
+		network := "udp"
+		if mode == "dns-tcp" {
+			network = "tcp"
+		}
+		resolver := net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _ string, address string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, address)
+		}}
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		ips, err := resolver.LookupHost(ctx, target)
+		if err != nil {
+			return err
+		}
+		if len(ips) == 0 {
+			return fmt.Errorf("no DNS answers")
+		}
+		fmt.Printf("PASS %s %s\n", mode, target)
+		return nil
+	}
+	if mode != "allow" && mode != "deny" {
+		return fmt.Errorf("unknown mode %q", mode)
+	}
+	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	response, err := c.Get(target)
+	if mode == "deny" {
+		if response != nil {
+			response.Body.Close()
+			return fmt.Errorf("unexpected response %s", response.Status)
+		}
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) {
+			return fmt.Errorf("DNS failure is not proof of isolation: %w", err)
+		}
+		var netErr net.Error
+		if err != nil && errors.As(err, &netErr) && netErr.Timeout() {
+			fmt.Printf("PASS blocked %s\n", target)
+			return nil
+		}
+		return fmt.Errorf("expected network timeout, got %v", err)
+	}
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, 1024))
+	if err != nil {
+		return err
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "Hello from Aegis\n" {
+		return fmt.Errorf("unexpected HTTP response %s %q", response.Status, body)
+	}
+	fmt.Printf("PASS reachable %s\n", target)
+	return nil
+}
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

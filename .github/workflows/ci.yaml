@@ -1,0 +1,69 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - run: test -z "$(gofmt -l api cmd internal examples)"
+      - run: make test build generate
+      - run: git diff --exit-code -- api config/crd
+      - run: make manifests
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: make security-tools
+      - run: make test-security
+      - run: make security-check
+      - name: Preserve reports even when a gate fails
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-reports-${{ github.sha }}
+          path: |
+            .local/security/*.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+  integration:
+    needs: [verify, security]
+    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@0b5c88445f37b7e12a2ce1ecca7805b9046a74db # v1
+        with:
+          install_only: true
+          version: v0.31.0
+      - run: make local-up
+      - run: ./scripts/smoke-test.sh
+      - run: make test-isolation
+      - run: make gitops-up
+      - run: make test-gitops
+      - if: failure()
+        run: |
+          kubectl --context kind-aegis get pods -A -o wide
+          kubectl --context kind-aegis get networkpolicy,resourcequota -A
+          kubectl --context kind-aegis -n argocd get applications -o yaml || true
+          kubectl --context kind-aegis -n argocd logs statefulset/argocd-application-controller --tail=100 || true
+          kubectl --context kind-aegis -n kube-system logs -l k8s-app=calico-node --tail=50
+          kubectl --context kind-aegis -n aegis-system logs deployment/aegis-controller --tail=150
+      - if: always()
+        run: make local-down

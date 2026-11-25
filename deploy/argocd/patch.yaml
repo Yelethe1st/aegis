@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+data:
+  application.resourceTrackingMethod: annotation
+  timeout.reconciliation: 30s
+  timeout.reconciliation.jitter: 0s
+  resource.inclusions: |
+    - apiGroups: [platform.aegis.dev]
+      kinds: [PlatformApplication]
+      clusters: ['*']
+---
+# Replace upstream's unrestricted cluster write permissions. Namespace Roles
+# below grant writes only to application declarations in the two lab tenants.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argocd-application-controller
+rules:
+  - apiGroups: [platform.aegis.dev]
+    resources: [platformapplications]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [namespaces]
+    verbs: [get, list, watch]
+---
+# ApplicationSet is a later milestone. Keep it inactive in this local install.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-applicationset-controller
+spec:
+  replicas: 0
