@@ -120,7 +120,8 @@ def secrets_scan(path, name):
         scanner("fs", "--scanners", "secret", "--secret-config", "", "--exit-code", "0",
                 "--skip-dirs", ".git,bin,.local,__pycache__", "--format", "json", "--output", raw, path)
         report = json.loads(raw.read_text())
-    if report.get("SchemaVersion") != 2 or report.get("ArtifactType") != "filesystem":
+    # `trivy fs` reports "repository" when the target is a Git work tree.
+    if report.get("SchemaVersion") != 2 or report.get("ArtifactType") not in ("filesystem", "repository"):
         raise ValueError("Unsupported or incomplete secret report")
     findings = []
     for result in report.get("Results") or []:
