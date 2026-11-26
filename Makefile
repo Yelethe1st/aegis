@@ -1,11 +1,12 @@
 SHELL := /bin/sh
 IMAGE ?= aegis-controller:dev
-CONTROLLER_GEN = go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.20.0
-# setup-envtest from controller-runtime's release-0.23 branch (matches go.mod),
-# pinned to its last tools/setup-envtest commit. ENVTEST_K8S_VERSION matches
-# the k8s.io/* v0.35 libraries.
-SETUP_ENVTEST = go run sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.0.0-20251218032627-56d9e70af999
-ENVTEST_K8S_VERSION ?= 1.35.0
+# controller-tools v0.23 is built against k8s.io/* v0.37, matching go.mod.
+CONTROLLER_GEN = go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.23.0
+# setup-envtest from controller-runtime's release-0.25 branch (matches go.mod),
+# pinned to its last tools/setup-envtest commit rather than the moving branch.
+SETUP_ENVTEST = go run sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.3-0.20261103101038-958eb302c9d0
+# As in the Kubebuilder scaffold: envtest's API server minor follows k8s.io/api.
+ENVTEST_K8S_VERSION ?= $(shell go list -m -f "{{ .Version }}" k8s.io/api | awk -F'[v.]' '{printf "1.%d", $$3}')
 ENVTEST_DIR = $(CURDIR)/bin/envtest
 .PHONY: generate test test-integration envtest build fmt manifests install local-up local-down tools test-isolation gitops-up test-gitops security-tools security-check test-security
 

@@ -73,9 +73,9 @@ the scanner rejects both fixtures for the intended reasons.
 
 ## Build and CI controls
 
-Release Go images use Go 1.26.11 pinned to a multi-platform builder digest. The
+Release Go images use Go 1.27.3 pinned to a multi-platform builder digest. The
 module now requires Go 1.26 because the patched `x/net` dependency set requires it.
-CI tests use Go 1.26.11. The obsolete negative fixture is deliberately excluded
+CI reads the Go toolchain from go.mod (1.27.3). The obsolete negative fixture is deliberately excluded
 from dependency-update automation; upgrading it would defeat its purpose.
 
 All GitHub Actions are pinned to commit SHAs. Checkout does not persist credentials,

@@ -37,6 +37,6 @@ administrator operation. This is a cooperative tenant model, not a hostile-tenan
 security guarantee. Calico enforces local NetworkPolicies; see the tenant isolation test suite.
 Image policy and cloud enforcement remain follow-ups.
 
-Dependencies align controller-runtime 0.23 with Kubernetes Go libraries 0.35 and
-a Go 1.26.11 build toolchain after security remediation, following the upstream compatibility table:
+Dependencies align controller-runtime 0.25 with Kubernetes Go libraries 0.37 and
+a Go 1.27.3 build toolchain, following the upstream compatibility table:
 https://github.com/kubernetes-sigs/controller-runtime#compatibility

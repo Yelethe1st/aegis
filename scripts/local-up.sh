@@ -9,7 +9,7 @@ case "$kind_version" in
     echo 'Kind v0.31.0+ is required. Run make tools.' >&2; exit 1 ;;
 esac
 if ! kind get clusters | grep -qx aegis; then
-  kind create cluster --name aegis --config deploy/kind/cluster.yaml --image kindest/node:v1.35.0
+  kind create cluster --name aegis --config deploy/kind/cluster.yaml --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
 fi
 kind export kubeconfig --name aegis
 ./scripts/install-calico.sh

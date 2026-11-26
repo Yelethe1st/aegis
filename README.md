@@ -35,7 +35,7 @@ image vulnerability gates, redacted secret checks and CycloneDX SBOMs.
 
 ## Local quickstart
 
-Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.26.11+, Make, curl and
+Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.27.3+, Make, curl and
 shasum. Isolation tests also require Python 3. The local setup creates a two-node
 cluster named `aegis` with Calico VXLAN networking, exports its kubeconfig and
 builds two images.

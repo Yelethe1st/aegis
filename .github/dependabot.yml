@@ -3,9 +3,22 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: gomod
     directory: /
     schedule: {interval: weekly}
+    groups:
+      # controller-runtime pins a k8s.io/* minor; they only build together.
+      # Bumping these also means updating controller-gen and setup-envtest
+      # in the Makefile.
+      kubernetes:
+        patterns: ["k8s.io/*", "sigs.k8s.io/*"]
   - package-ecosystem: docker
     directories: [/, /examples/hello, /examples/probe, /examples/git-server]
     schedule: {interval: weekly}
+    groups:
+      # One Go builder version across the controller and example images.
+      golang:
+        patterns: ["golang"]
