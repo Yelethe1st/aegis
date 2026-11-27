@@ -21,6 +21,8 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	platform "aegis.dev/aegis/api/v1alpha1"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -46,10 +48,15 @@ func fakeAPIServer(t *testing.T, code int, stale bool) string {
 			fmt.Fprintf(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","message":"denied or missing","code":%d}`, code)
 			return
 		}
-		a := readyApplication()
-		a.Spec.Replicas = ptrTo[int32](1)
-		a.Status.Conditions[0].Message = "Desired replicas are available"
-		a.Status.Conditions[0].LastTransitionTime = metav1.Unix(1700000000, 0).Rfc3339Copy()
+		a := platform.PlatformApplication{
+			TypeMeta:   metav1.TypeMeta{APIVersion: platform.GroupVersion.String(), Kind: "PlatformApplication"},
+			ObjectMeta: metav1.ObjectMeta{Name: "hello", Namespace: "team-payments", Generation: 2},
+			Spec:       platform.PlatformApplicationSpec{Replicas: ptrTo[int32](1)},
+			Status: platform.PlatformApplicationStatus{ObservedGeneration: 2, ReadyReplicas: 1, Conditions: []metav1.Condition{{
+				Type: "Ready", Status: metav1.ConditionTrue, ObservedGeneration: 2, Reason: "Available",
+				Message: "Desired replicas are available", LastTransitionTime: metav1.Unix(1700000000, 0).Rfc3339Copy(),
+			}}},
+		}
 		if stale {
 			a.Generation = 3
 		}

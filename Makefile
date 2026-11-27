@@ -8,6 +8,8 @@ SETUP_ENVTEST = go run sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.
 # As in the Kubebuilder scaffold: envtest's API server minor follows k8s.io/api.
 ENVTEST_K8S_VERSION ?= $(shell go list -m -f "{{ .Version }}" k8s.io/api | awk -F'[v.]' '{printf "1.%d", $$3}')
 LOCALBIN = $(CURDIR)/bin
+# aegisctl --version; release builds pass VERSION explicitly.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
 .PHONY: generate test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
@@ -46,7 +48,7 @@ test-e2e: test-lifecycle test-isolation gitops-up test-gitops
 
 build:
 	go build -o bin/aegis-controller ./cmd/controller
-	go build -o bin/aegisctl ./cmd/aegisctl
+	go build -ldflags "-X aegis.dev/aegis/internal/cli.version=$(VERSION)" -o bin/aegisctl ./cmd/aegisctl
 
 manifests:
 	kubectl kustomize config/default > /dev/null
