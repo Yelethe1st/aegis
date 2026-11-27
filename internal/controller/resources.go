@@ -8,6 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -36,10 +37,10 @@ func mutateDeployment(dep *appsv1.Deployment, app *platform.PlatformApplication)
 	dep.Spec.Template.Labels = labels
 
 	pod := &dep.Spec.Template.Spec
-	pod.AutomountServiceAccountToken = ptr(false)
+	pod.AutomountServiceAccountToken = ptr.To(false)
 	pod.SecurityContext = &corev1.PodSecurityContext{
-		RunAsNonRoot:   ptr(true),
-		RunAsUser:      ptr(workloadUID),
+		RunAsNonRoot:   ptr.To(true),
+		RunAsUser:      ptr.To(workloadUID),
 		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 	}
 	pod.Containers = []corev1.Container{appContainer(app)}
@@ -60,8 +61,8 @@ func appContainer(app *platform.PlatformApplication) corev1.Container {
 		}},
 		Resources: app.Spec.Resources,
 		SecurityContext: &corev1.SecurityContext{
-			AllowPrivilegeEscalation: ptr(false),
-			ReadOnlyRootFilesystem:   ptr(true),
+			AllowPrivilegeEscalation: ptr.To(false),
+			ReadOnlyRootFilesystem:   ptr.To(true),
 			Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 		},
 		ReadinessProbe: tcpProbe(app.Spec.Port),
@@ -104,5 +105,3 @@ func checkOwnership(obj client.Object, app *platform.PlatformApplication) error 
 	}
 	return nil
 }
-
-func ptr[T any](v T) *T { return &v }

@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-var ctx = context.Background()
+var unitCtx = context.Background()
 var key = types.NamespacedName{Name: "payments", Namespace: "team-payments"}
 
 func setup(t *testing.T, objects ...client.Object) (*ApplicationReconciler, client.Client) {
@@ -35,13 +35,13 @@ func setup(t *testing.T, objects ...client.Object) (*ApplicationReconciler, clie
 }
 func reconcile(t *testing.T, r *ApplicationReconciler) {
 	t.Helper()
-	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+	if _, err := r.Reconcile(unitCtx, ctrl.Request{NamespacedName: key}); err != nil {
 		t.Fatal(err)
 	}
 }
 func get(t *testing.T, c client.Client, o client.Object) {
 	t.Helper()
-	if err := c.Get(ctx, key, o); err != nil {
+	if err := c.Get(unitCtx, key, o); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -64,7 +64,7 @@ func TestConvergesAndCorrectsDrift(t *testing.T) {
 		t.Fatal("second reconcile mutated deployment")
 	}
 	d.Spec.Template.Spec.Containers[0].Image = "unexpected:v2"
-	if err := c.Update(ctx, &d); err != nil {
+	if err := c.Update(unitCtx, &d); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)
@@ -76,7 +76,7 @@ func TestConvergesAndCorrectsDrift(t *testing.T) {
 	get(t, c, &a)
 	a.Spec.Image = "example/payments:v2"
 	a.Generation++
-	if err := c.Update(ctx, &a); err != nil {
+	if err := c.Update(unitCtx, &a); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)
@@ -94,7 +94,7 @@ func TestConvergesAndCorrectsDrift(t *testing.T) {
 func TestDoesNotAdoptOrDeleteForeignResources(t *testing.T) {
 	foreign := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}, Spec: appsv1.DeploymentSpec{}}
 	r, c := setup(t, foreign)
-	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err == nil {
+	if _, err := r.Reconcile(unitCtx, ctrl.Request{NamespacedName: key}); err == nil {
 		t.Fatal("expected ownership error")
 	}
 	var a platform.PlatformApplication
@@ -103,7 +103,7 @@ func TestDoesNotAdoptOrDeleteForeignResources(t *testing.T) {
 	if condition == nil || condition.Reason != platform.ReasonReconcileFailed {
 		t.Fatal("missing failure condition")
 	}
-	if err := c.Delete(ctx, &a); err != nil {
+	if err := c.Delete(unitCtx, &a); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)
@@ -120,7 +120,7 @@ func TestReadinessAndDeletion(t *testing.T) {
 	var d appsv1.Deployment
 	get(t, c, &d)
 	d.Status = appsv1.DeploymentStatus{ObservedGeneration: d.Generation, UpdatedReplicas: 2, AvailableReplicas: 2, Replicas: 2}
-	if err := c.Status().Update(ctx, &d); err != nil {
+	if err := c.Status().Update(unitCtx, &d); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)
@@ -129,13 +129,13 @@ func TestReadinessAndDeletion(t *testing.T) {
 	if !meta.IsStatusConditionTrue(a.Status.Conditions, platform.ConditionReady) {
 		t.Fatal("expected ready")
 	}
-	if err := c.Delete(ctx, &a); err != nil {
+	if err := c.Delete(unitCtx, &a); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)
 	reconcile(t, r)
 	for _, o := range []client.Object{&platform.PlatformApplication{}, &appsv1.Deployment{}, &corev1.Service{}} {
-		if err := c.Get(ctx, key, o); !apierrors.IsNotFound(err) {
+		if err := c.Get(unitCtx, key, o); !apierrors.IsNotFound(err) {
 			t.Fatalf("expected deleted %T: %v", o, err)
 		}
 	}
@@ -146,17 +146,17 @@ type failServiceOnce struct {
 	failed bool
 }
 
-func (c *failServiceOnce) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+func (c *failServiceOnce) Create(unitCtx context.Context, obj client.Object, opts ...client.CreateOption) error {
 	if _, ok := obj.(*corev1.Service); ok && !c.failed {
 		c.failed = true
 		return errors.New("injected API failure")
 	}
-	return c.Client.Create(ctx, obj, opts...)
+	return c.Client.Create(unitCtx, obj, opts...)
 }
 func TestRecoversFromPartialFailureAndRestart(t *testing.T) {
 	r, c := setup(t)
 	r.Client = &failServiceOnce{Client: c}
-	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err == nil {
+	if _, err := r.Reconcile(unitCtx, ctrl.Request{NamespacedName: key}); err == nil {
 		t.Fatal("expected injected failure")
 	}
 	var d appsv1.Deployment
@@ -166,7 +166,7 @@ func TestRecoversFromPartialFailureAndRestart(t *testing.T) {
 	var svc corev1.Service
 	get(t, c, &svc)
 	var deployments appsv1.DeploymentList
-	if err := c.List(ctx, &deployments); err != nil {
+	if err := c.List(unitCtx, &deployments); err != nil {
 		t.Fatal(err)
 	}
 	if len(deployments.Items) != 1 {
@@ -178,7 +178,7 @@ func TestInvalidSpecDoesNotCreateWorkload(t *testing.T) {
 	var a platform.PlatformApplication
 	get(t, c, &a)
 	a.Spec.Port = -1
-	if err := c.Update(ctx, &a); err != nil {
+	if err := c.Update(unitCtx, &a); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)
@@ -187,7 +187,7 @@ func TestInvalidSpecDoesNotCreateWorkload(t *testing.T) {
 	if condition == nil || condition.Reason != platform.ReasonInvalidSpec {
 		t.Fatal("invalid spec not reported")
 	}
-	if err := c.Get(ctx, key, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
+	if err := c.Get(unitCtx, key, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
 		t.Fatal("created invalid workload")
 	}
 }
@@ -202,7 +202,7 @@ func TestPreservesServerDefaults(t *testing.T) {
 	d.Spec.Template.Spec.RestartPolicy = corev1.RestartPolicyAlways
 	d.Spec.Template.Spec.DNSPolicy = corev1.DNSClusterFirst
 	d.Spec.Template.Spec.SchedulerName = corev1.DefaultSchedulerName
-	if err := c.Update(ctx, &d); err != nil {
+	if err := c.Update(unitCtx, &d); err != nil {
 		t.Fatal(err)
 	}
 	version := d.ResourceVersion
@@ -218,11 +218,11 @@ func TestStaleDeploymentCannotReportReady(t *testing.T) {
 	var d appsv1.Deployment
 	get(t, c, &d)
 	d.Generation = 3
-	if err := c.Update(ctx, &d); err != nil {
+	if err := c.Update(unitCtx, &d); err != nil {
 		t.Fatal(err)
 	}
 	d.Status = appsv1.DeploymentStatus{ObservedGeneration: 2, UpdatedReplicas: 2, AvailableReplicas: 2, Replicas: 2}
-	if err := c.Status().Update(ctx, &d); err != nil {
+	if err := c.Status().Update(unitCtx, &d); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r)

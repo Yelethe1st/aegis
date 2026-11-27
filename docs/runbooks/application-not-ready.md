@@ -25,6 +25,6 @@ not undo the change.
    objects and logs. Removing Aegis's finalizer manually can orphan resources; first
    verify cleanup and document any administrator intervention.
 
-Local failure exercise: `scripts/smoke-test.sh`. It scales the sample, deletes its
+Local failure exercise: `make test-lifecycle`. It scales the sample, deletes its
 Service, restarts the controller, deletes the application and restores the sample.
 This demonstrates stateless resource recovery, not database or cluster recovery.

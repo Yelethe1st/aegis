@@ -16,7 +16,7 @@ Passed:
 - Installing the generated CRD, RBAC, controller and sample tenant.
 - Developer impersonation: application creation allowed; Deployment creation denied.
 - Sample application reached Ready.
-- `scripts/smoke-test.sh`: scale to two replicas, repair a deleted Service,
+- `scripts/smoke-test.sh` (since replaced by the Ginkgo suite, `make test-lifecycle`): scale to two replicas, repair a deleted Service,
   restart controller, finalized deletion and recreation. Final output:
   `PASS: scale, service recovery, controller restart, deletion and recreation`.
   This regression also passed after installing Calico and running the isolation suite.

@@ -16,12 +16,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: test -z "$(gofmt -l api cmd internal examples)"
-      - run: make test build generate
-      - run: git diff --exit-code -- api config/crd
-      # After the drift check, so envtest loads the committed, up-to-date CRD.
-      - name: envtest integration tests
-        run: make test-integration
+      - run: test -z "$(gofmt -l api cmd internal test hack examples)"
+      - run: make generate
+      - run: test -z "$(git status --porcelain -- api config/crd)" || { git status --short; git diff; exit 1; }
+      # Unit tests and the envtest suite (Kubebuilder layout), against the
+      # committed, up-to-date CRD.
+      - run: make test build
       - run: make manifests
   security:
     runs-on: ubuntu-latest
@@ -51,12 +51,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1
         with:
           install_only: true
           version: v0.31.0
       - run: make local-up
-      - run: ./scripts/smoke-test.sh
+      # Ginkgo e2e stages; lifecycle and isolation must precede GitOps adoption.
+      - run: make test-lifecycle
       - run: make test-isolation
       - run: make gitops-up
       - run: make test-gitops

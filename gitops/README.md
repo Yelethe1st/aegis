@@ -39,8 +39,8 @@ To make a reviewed local change:
 git -C .local/gitops/repo diff
 git -C .local/gitops/repo add environments/dev/team-payments/application.yaml
 git -C .local/gitops/repo commit -m 'Scale payments to two replicas'
-python3 scripts/gitops.py publish
-python3 scripts/gitops.py wait
+make gitops-publish
+go run ./hack/gitops-fixture wait
 ```
 
 Publishing requires the `main` branch and rejects uncommitted changes. Argo follows the `main` branch, polls Git,
@@ -52,7 +52,7 @@ in the two tenants. It cannot create Deployments or Services. The default Argo
 project is disabled.
 
 The fixture's server storage is ephemeral. If its Pod is recreated, run
-`python3 scripts/gitops.py publish` to restore the current committed repository.
+`make gitops-publish` to restore the current committed repository.
 Older published commit directories remain for in-flight readers until the Pod or
 cluster is removed. `make local-down` deletes the cluster; local Git history is
 retained in the ignored `.local/` directory.
@@ -83,7 +83,7 @@ applications are guarded. Applications deliberately have no cascading-deletion
 finalizer: deleting an Argo Application detaches it without implicitly deleting
 its tenant workloads. Delete workload declarations through reviewed Git changes.
 
-Do not run `scripts/smoke-test.sh` after Argo adoption; it deliberately mutates the
+Do not run `make test-lifecycle` after Argo adoption; it deliberately mutates the
 sample directly and now refuses to compete with GitOps. `local-up` also skips direct
 sample application when the corresponding Argo Application exists.
 

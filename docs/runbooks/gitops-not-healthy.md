@@ -12,7 +12,7 @@ kubectl --context kind-aegis -n team-payments get papp hello -o yaml
 - **Unknown / ComparisonError:** inspect repository URL, revision, path and repo-server
   logs. In the lab, the Git fixture uses native `git://` transport. Its emptyDir is
   lost when its Pod is recreated; republish committed history with
-  `python3 scripts/gitops.py publish`. Ensure the repo-server is allowed by the
+  `make gitops-publish`. Ensure the repo-server is allowed by the
   fixture's NetworkPolicy. Do not grant tenant Pods access to the Git transport.
 - **InvalidSpecError:** inspect AppProject source and destination restrictions.
   Correct the reviewed Application or repository configuration. Do not widen the
@@ -35,8 +35,8 @@ publishing. The local commands are:
 ```sh
 git -C .local/gitops/repo log --oneline -n 5
 git -C .local/gitops/repo revert <failing-commit>
-python3 scripts/gitops.py publish
-python3 scripts/gitops.py wait
+make gitops-publish
+go run ./hack/gitops-fixture wait
 ```
 
 An imperative application edit is overwritten by Argo self-heal. Rollback is not
