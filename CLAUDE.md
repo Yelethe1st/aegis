@@ -93,7 +93,7 @@ Deliberate, documented departures from the Kubebuilder defaults are in
 
 ```sh
 make test build        # vet, unit tests, envtest suite; binaries
-make generate          # CRD and deep-copy code via pinned controller-gen
+make generate          # CRD, RBAC role and deep-copy code via pinned controller-gen
 make manifests         # regenerate CRD JSON schemas; kubeconform all manifests
 make local-up          # Kind cluster, Calico, controller, sample tenants
 make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up

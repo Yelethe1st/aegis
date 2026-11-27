@@ -9,23 +9,23 @@ do not establish production readiness. See [validation evidence](validation.md).
 
 | Platform area | Current state | Next acceptance evidence |
 | --- | --- | --- |
-| Source workflow | CI file and local repository files | Remote repository, protected branches, release tags |
+| Source workflow | Private GitHub repository, single-maintainer pushes to `main`, grouped Dependabot updates, CI on every push | Protected branches and required reviews once there is a second contributor; release tags |
 | CI | Go checks, Kind/GitOps tests, image vulnerability gates, redacted secret checks, SBOMs and pinned Actions | Hosted required checks, ECR digest publication, OIDC, signing/provenance |
 | GitOps | Argo CD Core, tenant projects and write RBAC, real local Git fixture, health checks and integration suite | Hosted Git authentication/PR controls, staging/production promotion and immutable registry images |
 | Cloud/IaC | Design boundary only | Terraform VPC/EKS/ECR modules, remote state locking, IAM, plans, teardown and cost evidence |
 | Runtime | CRD, Deployment/Service controller, container, Kind workflow | Helm packaging, environment overlays, storage contracts |
 | Network/TLS | ClusterIP, Calico VXLAN and bidirectional isolation test suite | ingress/Gateway, DNS, TLS and connectivity runbook |
 | Identity/secrets | Scoped developer RBAC, hardened workloads | EKS workload identity, External Secrets, Secrets Manager and rotation experiment |
-| Observability | Structured controller logs, standard runtime metrics, health/status | Prometheus/Grafana/Loki/OTel, SLOs, alerts, dashboards and incident evidence |
+| Observability | Structured controller logs, standard runtime metrics, health/status, `events.k8s.io/v1` Events on change and Ready transitions | Prometheus/Grafana/Loki/OTel, SLOs, alerts, dashboards and incident evidence |
 | Policy | Schema/runtime validation and pod security | Image policy, Kyverno/OPA, scan denial, signed admission, runtime security |
 | Tenancy | Two tenants, quotas, LimitRange, RBAC and executable network/admission tests | Noisy-neighbour load experiment; onboarding lifecycle |
-| Control plane | Create/update/delete, ownership, finalizer, conditions, retries, leader election | Broader conflict/API-failure tests, scale benchmarks and version migration |
+| Control plane | Create/update/delete, ownership, finalizer, conditions, Events, retries, leader election, RBAC generated from markers; unit tests for conflict, transient write and read failures | Scale benchmarks, rate-limiter tuning and `v1alpha1` → `v1beta1` migration with a conversion webhook |
 | Delivery | Native Deployment rolling updates | Argo Rollouts canary analysis, traffic routing and measured abort/recovery |
 | Scaling | Manual replicas, bounded resources | HPA, 10/50/100 app measurements, KEDA and Karpenter |
 | Data | Not implemented | PostgreSQL/migrations/secrets, persistence, backup integrity |
 | Recovery | Stateless controller/Service lifecycle exercise | Node/API outage, Velero and database restore, measured RPO/RTO, chaos tooling |
 | Mesh | Retained backlog | Istio/mTLS, gateway/orders/payments, latency injection and retry-budget study |
-| Developer experience | Render/validate CLI and read-only tenant application status with generation-aware readiness | Live-cluster status evidence, workload diagnostics, safe GitOps updates, templates, SSO and optional Backstage |
+| Developer experience | Cobra CLI: render, two-layer validate, read-only status with generation-aware readiness and Pod/Event diagnostics, verified live as a tenant developer; shell completion | Safe GitOps updates (open a reviewed change instead of hand-editing YAML), templates, SSO and optional Backstage |
 | FinOps | No cloud resources created | Budgets, teardown verification, OpenCost/Kubecost and measured attribution |
 | Advanced operations | Retained backlog | ApplicationSet/multi-cluster, upgrade/drift exercises and runtime/eBPF tooling |
 

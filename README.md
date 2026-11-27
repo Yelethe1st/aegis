@@ -27,8 +27,10 @@ flowchart LR
 ```
 
 Implemented: versioned CRD with defaults and validation; idempotent reconciliation;
-owner-reference protection; finalizer cleanup; failure conditions; leader election;
-non-root workloads; local tenant RBAC/quotas/policy manifests; render/validate and read-only status CLI;
+owner-reference protection; finalizer cleanup; failure conditions; Kubernetes Events
+on change; leader election; RBAC generated from controller markers; non-root
+workloads; local tenant RBAC/quotas/policy manifests; render/validate and read-only
+status CLI with Pod and Event diagnostics;
 Go tests; GitHub Actions workflow; Docker and Kind setup; two-tenant isolation tests;
 Argo CD Core with scoped projects, health reporting, self-healing and Git revert;
 image vulnerability gates, redacted secret checks and CycloneDX SBOMs.
@@ -36,7 +38,7 @@ image vulnerability gates, redacted secret checks and CycloneDX SBOMs.
 ## Local quickstart
 
 Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.27.3+, Make, curl and
-shasum. Isolation tests also require Python 3. The local setup creates a two-node
+shasum. `make manifests` and the security targets also need Python 3. The local setup creates a two-node
 cluster named `aegis` with Calico VXLAN networking, exports its kubeconfig and
 builds two images.
 Set `KUBECONFIG` to a separate path to keep your default kubeconfig untouched.
@@ -68,7 +70,8 @@ Inspect an existing application:
 ./bin/aegisctl status --name hello --namespace team-payments --context kind-aegis
 ```
 
-Add `--output json --require-ready` for a scriptable readiness check. See [application status](docs/application-status.md).
+Add `--output json --require-ready` for a scriptable readiness check, or `--diagnose`
+to list the application's Pods and recent Events. See [application status](docs/application-status.md).
 
 The CLI does not write to Kubernetes. Submit declarations through your reviewed
 GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
@@ -81,7 +84,7 @@ tags are intentionally limited to the Kind demonstration.
 ## Development and verification
 
 ```sh
-make generate                 # pinned controller-gen; CRD and deep-copy code
+make generate                 # pinned controller-gen; CRD, RBAC role and deep-copy code
 make test                     # vet, unit tests and the envtest suite (real API server)
 make build                    # bin/aegis-controller and bin/aegisctl (VERSION=... for --version)
 make manifests                # regenerate CRD JSON schemas; kubeconform every manifest
@@ -100,7 +103,9 @@ only for pure logic), an envtest suite in `internal/controller` for defaulting,
 schema/CEL validation, status, finalizers and owner references, and a Ginkgo e2e
 suite in `test/e2e` for garbage collection, networking, tenant isolation and
 GitOps. The e2e stages run in order: lifecycle and isolation before `make
-gitops-up`, gitops after. Generated code and schemas are checked for drift in CI.
+gitops-up`, gitops after. Generated code, RBAC and schemas are checked for drift in CI.
+The controller's ClusterRole (`config/rbac/role.yaml`) is generated from the
+`+kubebuilder:rbac` markers in `internal/controller`; edit the markers, not the file.
 `aegisctl completion bash|zsh|fish|powershell` prints shell completion.
 For local controller debugging, install the CRD, stop the in-cluster
 controller, and run `go run ./cmd/controller --leader-elect=false` against a lab

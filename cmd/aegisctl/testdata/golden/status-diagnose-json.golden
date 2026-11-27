@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"namespace":"team-payments","name":"hello","state":"Ready","generation":2,"observedGeneration":2,"desiredReplicas":1,"readyReplicas":1,"conditions":[{"type":"Ready","status":"True","observedGeneration":2,"lastTransitionTime":"2023-11-14T22:13:20Z","reason":"Available","message":"Desired replicas are available"}],"diagnostics":{"pods":[{"name":"hello-5d8c7-q2x9z","phase":"Pending","ready":false,"restarts":0,"reason":"ImagePullBackOff","message":"Back-off pulling image \"registry.example.com/hello:v2\""}],"events":[{"type":"Normal","reason":"Updated","object":"PlatformApplication/hello","count":1,"lastSeen":"2023-11-14T22:13:20Z","message":"Updated Deployment hello to match the spec"},{"type":"Warning","reason":"Failed","object":"Pod/hello-5d8c7-q2x9z","count":3,"lastSeen":"2023-11-14T22:14:20Z","message":"Failed to pull image \"registry.example.com/hello:v2\""}]}}
+--- stderr

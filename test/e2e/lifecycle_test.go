@@ -3,10 +3,16 @@
 package e2e
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"aegis.dev/aegis/test/utils"
 )
 
 // Mutates only the disposable sample application in team-payments, so it must
@@ -55,5 +61,41 @@ var _ = Describe("Application lifecycle", Ordered, Label("lifecycle"), func() {
 	It("recreates the application from its declaration", func() {
 		kubectl("apply", "--validate=strict", "-f", "config/samples/application.yaml")
 		kubectl("-n", ns, "wait", "--for=condition=Ready", "platformapplication/"+app, "--timeout=120s")
+	})
+
+	It("records Events for what it changed, with the RBAC generated from its markers", func() {
+		// Read through events.k8s.io/v1, the API the controller writes.
+		events := func() string {
+			return kubectl("-n", ns, "get", "events.events.k8s.io", "-o",
+				`jsonpath={range .items[?(@.regarding.kind=="PlatformApplication")]}{.regarding.name} {.reportingController} {.type} {.reason}{"\n"}{end}`)
+		}
+		Eventually(events).WithTimeout(time.Minute).Should(SatisfyAll(
+			ContainSubstring(app+" aegis-controller Normal Created"),
+			ContainSubstring(app+" aegis-controller Normal Available"),
+		))
+		Expect(kubectl("-n", "aegis-system", "logs", "deployment/aegis-controller")).NotTo(ContainSubstring("forbidden"))
+	})
+
+	It("diagnoses the application with aegisctl as the tenant developer", func() {
+		// A short-lived token for the developer ServiceAccount proves the
+		// tenant Role covers every read that status --diagnose makes.
+		token := strings.TrimSpace(kubectl("-n", ns, "create", "token", "developer", "--duration=10m"))
+		server := kubectl("config", "view", "--raw", "--minify", "-o", "jsonpath={.clusters[0].cluster.server}")
+		ca := kubectl("config", "view", "--raw", "--minify", "-o", "jsonpath={.clusters[0].cluster.certificate-authority-data}")
+		config := filepath.Join(GinkgoT().TempDir(), "developer.kubeconfig")
+		Expect(os.WriteFile(config, []byte(fmt.Sprintf(
+			"apiVersion: v1\nkind: Config\ncurrent-context: developer\nclusters:\n- name: lab\n  cluster:\n    server: %s\n    certificate-authority-data: %s\n"+
+				"contexts:\n- name: developer\n  context: {cluster: lab, user: developer, namespace: %s}\nusers:\n- name: developer\n  user:\n    token: %s\n",
+			server, ca, ns, token)), 0o600)).To(Succeed())
+
+		res, err := utils.Run(nil, "go", "run", "./cmd/aegisctl", "status", "--name", app, "--namespace", ns,
+			"--kubeconfig", config, "--diagnose", "--require-ready")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Err()).NotTo(HaveOccurred(), res.Stdout)
+		Expect(res.Stdout).To(SatisfyAll(
+			ContainSubstring("State: Ready"),
+			MatchRegexp(`(?m)^  `+app+`-[a-z0-9]+-[a-z0-9]+: Running, ready, 0 restarts$`),
+			MatchRegexp(`(?m) Normal Created PlatformApplication/`+app+`: Created Deployment `+app+`$`),
+		))
 	})
 })

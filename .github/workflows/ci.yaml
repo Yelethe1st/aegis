@@ -17,10 +17,10 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: test -z "$(gofmt -l api cmd internal config test hack examples)"
-      # Regenerate CRD, deep-copy code and JSON schemas, kubeconform every
+      # Regenerate CRD, RBAC, deep-copy code and JSON schemas, kubeconform every
       # rendered manifest, then fail if anything generated was not committed.
       - run: make generate manifests
-      - run: test -z "$(git status --porcelain -- api config/crd config/schemas)" || { git status --short; git diff; exit 1; }
+      - run: test -z "$(git status --porcelain -- api config/crd config/rbac config/schemas)" || { git status --short; git diff; exit 1; }
       # Unit tests and the envtest suite (Kubebuilder layout), against the
       # committed, up-to-date CRD.
       - run: make test build

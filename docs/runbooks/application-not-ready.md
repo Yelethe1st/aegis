@@ -4,8 +4,14 @@ If Argo CD manages the declaration, also inspect its sync state using the
 [GitOps runbook](gitops-not-healthy.md). Fix desired state in Git so self-heal does
 not undo the change.
 
-1. Inspect the condition and observed generation:
-   `kubectl -n team-payments get papp hello -o yaml`.
+1. Inspect the condition, observed generation, Pods and recent Events in one
+   read-only call:
+   `aegisctl status --name hello --namespace team-payments --diagnose`.
+   Pod lines show the first waiting or terminated container reason
+   (`ImagePullBackOff`, `CrashLoopBackOff`, `LastOOMKilled`, ...). The controller
+   records an Event when it creates or updates a resource and when Ready changes,
+   so a Warning `ReconcileFailed`, `InvalidSpec` or `RolloutFailed` Event marks when
+   the problem started. The raw object: `kubectl -n team-payments get papp hello -o yaml`.
 2. `InvalidSpec`: correct the image/port/replicas/resources in the declaration.
    Requests must be positive and no greater than limits; only CPU/memory are supported.
 3. `ReconcileFailed`: inspect controller logs, API access and resource name conflicts.
@@ -14,10 +20,14 @@ not undo the change.
 4. `Progressing` or `RolloutFailed`: inspect Deployment, Pods and events:
    `kubectl -n team-payments describe deployment hello` and
    `kubectl -n team-payments get events --sort-by=.lastTimestamp`.
+   A `FailedCreate` Event on the ReplicaSet usually means the tenant quota or
+   LimitRange rejected the Pods; `--diagnose` shows it even when no Pods exist.
    Check image pulls, quota, resource pressure, non-root/read-only compatibility,
    port and probe failures. Correct the source declaration or revert its Git change.
 5. Inspect the controller:
    `kubectl -n aegis-system logs deployment/aegis-controller --tail=100`.
+   A `forbidden` error means the controller's generated ClusterRole lacks a
+   permission: add a `+kubebuilder:rbac` marker and run `make generate`.
    Health endpoints are on port 8081; controller-runtime metrics bind to loopback
    port 8080 and can be reached with an administrator port-forward. Remote
    Prometheus scraping and authentication are not configured yet.

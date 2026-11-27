@@ -1,9 +1,9 @@
 package controller
 
 import (
-	platform "aegis.dev/aegis/api/v1alpha1"
 	"context"
-	"errors"
+	"testing"
+
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -11,16 +11,26 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	"testing"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	platform "aegis.dev/aegis/api/v1alpha1"
 )
 
 var unitCtx = context.Background()
 var key = types.NamespacedName{Name: "payments", Namespace: "team-payments"}
 
 func setup(t *testing.T, objects ...client.Object) (*ApplicationReconciler, client.Client) {
+	t.Helper()
+	return setupIntercepted(t, interceptor.Funcs{}, objects...)
+}
+
+// setupIntercepted builds the reconciler over a fake client whose calls pass
+// through funcs, so tests can inject API errors.
+func setupIntercepted(t *testing.T, funcs interceptor.Funcs, objects ...client.Object) (*ApplicationReconciler, client.Client) {
 	t.Helper()
 	s := runtime.NewScheme()
 	for _, add := range []func(*runtime.Scheme) error{platform.AddToScheme, appsv1.AddToScheme, corev1.AddToScheme} {
@@ -30,8 +40,8 @@ func setup(t *testing.T, objects ...client.Object) (*ApplicationReconciler, clie
 	}
 	n := int32(2)
 	a := &platform.PlatformApplication{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: "app-uid", Generation: 1}, Spec: platform.PlatformApplicationSpec{Image: "example/payments:v1", Replicas: &n}}
-	c := fake.NewClientBuilder().WithScheme(s).WithStatusSubresource(&platform.PlatformApplication{}, &appsv1.Deployment{}).WithObjects(append([]client.Object{a}, objects...)...).Build()
-	return &ApplicationReconciler{Client: c, Scheme: s}, c
+	c := fake.NewClientBuilder().WithScheme(s).WithStatusSubresource(&platform.PlatformApplication{}, &appsv1.Deployment{}).WithObjects(append([]client.Object{a}, objects...)...).WithInterceptorFuncs(funcs).Build()
+	return &ApplicationReconciler{Client: c, Scheme: s, Recorder: events.NewFakeRecorder(100)}, c
 }
 func reconcile(t *testing.T, r *ApplicationReconciler) {
 	t.Helper()
@@ -141,27 +151,23 @@ func TestReadinessAndDeletion(t *testing.T) {
 	}
 }
 
-type failServiceOnce struct {
-	client.Client
-	failed bool
-}
-
-func (c *failServiceOnce) Create(unitCtx context.Context, obj client.Object, opts ...client.CreateOption) error {
-	if _, ok := obj.(*corev1.Service); ok && !c.failed {
-		c.failed = true
-		return errors.New("injected API failure")
-	}
-	return c.Client.Create(unitCtx, obj, opts...)
-}
 func TestRecoversFromPartialFailureAndRestart(t *testing.T) {
-	r, c := setup(t)
-	r.Client = &failServiceOnce{Client: c}
+	failed := false
+	r, c := setupIntercepted(t, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*corev1.Service); ok && !failed {
+				failed = true
+				return apierrors.NewInternalError(errInjected)
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+	})
 	if _, err := r.Reconcile(unitCtx, ctrl.Request{NamespacedName: key}); err == nil {
 		t.Fatal("expected injected failure")
 	}
 	var d appsv1.Deployment
 	get(t, c, &d)
-	restarted := &ApplicationReconciler{Client: c, Scheme: r.Scheme}
+	restarted := &ApplicationReconciler{Client: c, Scheme: r.Scheme, Recorder: events.NewFakeRecorder(100)}
 	reconcile(t, restarted)
 	var svc corev1.Service
 	get(t, c, &svc)

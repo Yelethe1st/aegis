@@ -199,7 +199,8 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			actor := developer(src)
 			By("limiting the developer to its own tenant's declarations")
 			access(actor, src, "create", "platformapplications", true)
-			for _, vr := range [][2]string{{"create", "platformapplications"}, {"get", "pods"}, {"get", "secrets"}} {
+			access(actor, src, "list", "events", true) // the controller's Events about its applications
+			for _, vr := range [][2]string{{"create", "platformapplications"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"}} {
 				access(actor, dst, vr[0], vr[1], false)
 			}
 			for _, vr := range [][2]string{{"create", "deployments"}, {"patch", "networkpolicies"}, {"patch", "resourcequotas"}, {"create", "rolebindings"}, {"get", "secrets"}} {

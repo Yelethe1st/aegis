@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -22,7 +23,18 @@ const resyncInterval = 30 * time.Second
 type ApplicationReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
+	// Recorder emits events.k8s.io/v1 Events about each application. Events
+	// are only emitted for changes (a resource created or updated, the Ready
+	// condition transitioning), so an unchanged rerun emits nothing.
+	Recorder events.EventRecorder
 }
+
+// +kubebuilder:rbac:groups=platform.aegis.dev,resources=platformapplications,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=platform.aegis.dev,resources=platformapplications/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=platform.aegis.dev,resources=platformapplications/finalizers,verbs=update
+// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;update;patch
 
 func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	var app platform.PlatformApplication
@@ -45,9 +57,9 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: app.Name, Namespace: app.Namespace}}
 	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: app.Name, Namespace: app.Namespace}}
-	err := r.ensureOwned(ctx, &app, dep, func() { mutateDeployment(dep, desired) })
+	err := r.ensureOwned(ctx, &app, dep, "Deployment", func() { mutateDeployment(dep, desired) })
 	if err == nil {
-		err = r.ensureOwned(ctx, &app, svc, func() { mutateService(svc, desired) })
+		err = r.ensureOwned(ctx, &app, svc, "Service", func() { mutateService(svc, desired) })
 	}
 	if err != nil {
 		if statusErr := r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed, err.Error()), 0); statusErr != nil {
@@ -61,9 +73,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 }
 
 // ensureOwned creates or updates obj with mutate applied, after confirming
-// that app controls it (or that it does not exist yet).
-func (r *ApplicationReconciler) ensureOwned(ctx context.Context, app *platform.PlatformApplication, obj client.Object, mutate func()) error {
-	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, obj, func() error {
+// that app controls it (or that it does not exist yet), and records an Event
+// when the object actually changed.
+func (r *ApplicationReconciler) ensureOwned(ctx context.Context, app *platform.PlatformApplication, obj client.Object, kind string, mutate func()) error {
+	op, err := controllerutil.CreateOrUpdate(ctx, r.Client, obj, func() error {
 		if err := checkOwnership(obj, app); err != nil {
 			return err
 		}
@@ -73,6 +86,13 @@ func (r *ApplicationReconciler) ensureOwned(ctx context.Context, app *platform.P
 		mutate()
 		return nil
 	})
+	switch {
+	case err != nil:
+	case op == controllerutil.OperationResultCreated:
+		r.Recorder.Eventf(app, obj, corev1.EventTypeNormal, platform.EventReasonCreated, platform.EventActionCreate, "Created %s %s", kind, obj.GetName())
+	case op == controllerutil.OperationResultUpdated:
+		r.Recorder.Eventf(app, obj, corev1.EventTypeNormal, platform.EventReasonUpdated, platform.EventActionUpdate, "Updated %s %s to match the spec", kind, obj.GetName())
+	}
 	return err
 }
 

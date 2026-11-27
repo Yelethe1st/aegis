@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+team-payments/hello
+State: Ready
+Generation: 2 (observed 2)
+Replicas: 1 ready / 1 desired
+Condition Ready: True (Available, generation 2): Desired replicas are available
+Pods:
+  hello-5d8c7-q2x9z: Pending, not ready, 0 restarts: ImagePullBackOff: Back-off pulling image "registry.example.com/hello:v2"
+Events (oldest first):
+  2023-11-14T22:13:20Z Normal Updated PlatformApplication/hello: Updated Deployment hello to match the spec
+  2023-11-14T22:14:20Z Warning Failed Pod/hello-5d8c7-q2x9z (x3): Failed to pull image "registry.example.com/hello:v2"
+--- stderr

@@ -15,7 +15,8 @@ E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e
 .PHONY: generate schemas kubeconform test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
-	$(CONTROLLER_GEN) object paths=./api/... crd:crdVersions=v1 output:crd:artifacts:config=config/crd
+	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
+		output:crd:artifacts:config=config/crd output:rbac:artifacts:config=config/rbac
 
 fmt:
 	gofmt -w api cmd internal test hack

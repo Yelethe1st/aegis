@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
 	platform "aegis.dev/aegis/api/v1alpha1"
@@ -28,6 +29,7 @@ type applicationStatus struct {
 	DesiredReplicas    int32              `json:"desiredReplicas"`
 	ReadyReplicas      int32              `json:"readyReplicas"`
 	Conditions         []metav1.Condition `json:"conditions"`
+	Diagnostics        *diagnostics       `json:"diagnostics,omitempty"`
 }
 
 // summarize derives a generation-aware state: status from an older
@@ -61,7 +63,7 @@ func summarize(a *platform.PlatformApplication) applicationStatus {
 type statusOptions struct {
 	name, namespace, kubeconfig, context, output string
 	timeout                                      time.Duration
-	requireReady                                 bool
+	requireReady, diagnose                       bool
 }
 
 func newStatusCommand() *cobra.Command {
@@ -70,9 +72,13 @@ func newStatusCommand() *cobra.Command {
 		Use:   "status --name NAME --namespace TENANT",
 		Short: "Show an application's generation-aware readiness (read-only)",
 		Long: "Status reads one PlatformApplication and reports Ready only when its status reflects the\n" +
-			"current generation. It performs a single GET and never modifies the cluster.",
+			"current generation. It performs a single GET and never modifies the cluster.\n\n" +
+			"--diagnose also lists the application's Pods (with any waiting or terminated container\n" +
+			"reason) and the recent Events about the application, its Deployment, ReplicaSets and\n" +
+			"Pods: two more namespaced, read-only LIST requests.",
 		Example: `  aegisctl status --name hello --namespace team-payments --context kind-aegis
-  aegisctl status --name hello --namespace team-payments --output json --require-ready`,
+  aegisctl status --name hello --namespace team-payments --output json --require-ready
+  aegisctl status --name hello --namespace team-payments --diagnose`,
 		Args: func(*cobra.Command, []string) error { return nil }, // checked with the flags below
 		RunE: func(cmd *cobra.Command, args []string) error { return o.run(cmd.OutOrStdout(), args) },
 	}
@@ -84,6 +90,7 @@ func newStatusCommand() *cobra.Command {
 	f.StringVar(&o.output, "output", "text", "text or json")
 	f.DurationVar(&o.timeout, "timeout", 10*time.Second, "API request timeout")
 	f.BoolVar(&o.requireReady, "require-ready", false, "return an error unless current generation is Ready")
+	f.BoolVar(&o.diagnose, "diagnose", false, "also list the application's Pods and recent Events")
 	_ = cmd.RegisterFlagCompletionFunc("output", cobra.FixedCompletions([]string{"text", "json"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.MarkFlagFilename("kubeconfig")
 	return cmd
@@ -123,6 +130,15 @@ func (o *statusOptions) run(out io.Writer, args []string) error {
 		return fmt.Errorf("decode application: %w", err)
 	}
 	s := summarize(&app)
+	if o.diagnose {
+		cs, err := kubernetes.NewForConfig(config)
+		if err != nil {
+			return err
+		}
+		if s.Diagnostics, err = fetchDiagnostics(ctx, cs, o.namespace, o.name); err != nil {
+			return err
+		}
+	}
 	if o.output == "json" {
 		err = json.NewEncoder(out).Encode(s)
 	} else {
@@ -133,6 +149,9 @@ func (o *statusOptions) run(out io.Writer, args []string) error {
 				break
 			}
 			_, err = fmt.Fprintf(out, "Condition %s: %s (%s, generation %d): %s\n", c.Type, c.Status, c.Reason, c.ObservedGeneration, c.Message)
+		}
+		if err == nil && s.Diagnostics != nil {
+			err = writeDiagnostics(out, s.Diagnostics)
 		}
 	}
 	if err != nil {

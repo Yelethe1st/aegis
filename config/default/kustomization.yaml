@@ -3,4 +3,4 @@ kind: Kustomization
 resources:
   - ../crd
   - manager.yaml
-  - rbac.yaml
+  - ../rbac

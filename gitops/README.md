@@ -6,7 +6,7 @@ underlying Pods and rollout mechanics. Generated children never belong in Git.
 
 ## Local demonstration
 
-Prerequisites: the normal Kind lab tools, Python 3 and Git. No hosted repository,
+Prerequisites: the normal Kind lab tools and Git. No hosted repository,
 GitHub credentials, cloud account or Argo CLI is required.
 
 ```sh

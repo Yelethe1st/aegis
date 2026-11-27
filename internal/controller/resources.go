@@ -13,9 +13,6 @@ import (
 )
 
 const (
-	// AppLabel selects the Pods and Service belonging to an application.
-	AppLabel = "platform.aegis.dev/application"
-
 	containerName = "app"
 	portName      = "http"
 	// workloadUID is the non-root user every application container runs as.
@@ -31,7 +28,7 @@ func mutateDeployment(dep *appsv1.Deployment, app *platform.PlatformApplication)
 	if dep.Labels == nil {
 		dep.Labels = map[string]string{}
 	}
-	dep.Labels[AppLabel] = app.Name
+	dep.Labels[platform.ApplicationLabel] = app.Name
 	dep.Spec.Replicas = app.Spec.Replicas
 	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: labels}
 	dep.Spec.Template.Labels = labels
@@ -83,7 +80,7 @@ func mutateService(svc *corev1.Service, app *platform.PlatformApplication) {
 }
 
 func selectorLabels(app *platform.PlatformApplication) map[string]string {
-	return map[string]string{AppLabel: app.Name}
+	return map[string]string{platform.ApplicationLabel: app.Name}
 }
 
 func tcpProbe(port int32) *corev1.Probe {

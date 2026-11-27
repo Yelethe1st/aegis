@@ -12,3 +12,19 @@ const (
 	ReasonReconcileFailed = "ReconcileFailed"
 	ReasonRolloutFailed   = "RolloutFailed"
 )
+
+// Event reasons and actions the controller records in events.k8s.io/v1
+// Events. Ready-condition transitions reuse the condition reasons above.
+const (
+	EventReasonCreated = "Created"
+	EventReasonUpdated = "Updated"
+
+	EventActionCreate    = "Create"
+	EventActionUpdate    = "Update"
+	EventActionReconcile = "Reconcile"
+)
+
+// ApplicationLabel is set to the application's name on the Deployment and its
+// Pods, and selects them for the Service; `aegisctl status --diagnose` uses it
+// to find the Pods.
+const ApplicationLabel = "platform.aegis.dev/application"

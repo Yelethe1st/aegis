@@ -16,7 +16,7 @@ make test-isolation
 make local-down
 ```
 
-The test additionally needs Python 3. It builds a small Go probe image rather than
+The test is part of the Ginkgo e2e suite (`test/e2e`). It builds a small Go probe image rather than
 using privileged networking tools or injecting a Kubernetes API token into Pods.
 It only targets `kind-aegis`. It expects each tenant to contain only the `hello`
 application and the supplied isolation policy; populated labs are refused.

@@ -39,9 +39,11 @@ func deploymentReadiness(dep *appsv1.Deployment, desired int32) readiness {
 	return notReady(platform.ReasonProgressing, "Waiting for the current Deployment revision to become available")
 }
 
-// setStatus patches app's status, skipping the API call when nothing changed.
+// setStatus patches app's status, skipping the API call when nothing changed,
+// and records an Event when the Ready condition's status or reason changes.
 func (r *ApplicationReconciler) setStatus(ctx context.Context, app *platform.PlatformApplication, ready readiness, readyReplicas int32) error {
 	before := app.DeepCopy()
+	previous := meta.FindStatusCondition(before.Status.Conditions, platform.ConditionReady)
 	app.Status.ObservedGeneration = app.Generation
 	app.Status.ReadyReplicas = readyReplicas
 	meta.SetStatusCondition(&app.Status.Conditions, metav1.Condition{
@@ -54,5 +56,15 @@ func (r *ApplicationReconciler) setStatus(ctx context.Context, app *platform.Pla
 	if reflect.DeepEqual(before.Status, app.Status) {
 		return nil
 	}
-	return r.Status().Patch(ctx, app, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	if err := r.Status().Patch(ctx, app, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+		return err
+	}
+	if previous == nil || previous.Status != ready.status || previous.Reason != ready.reason {
+		eventType := corev1.EventTypeNormal
+		if ready.status == metav1.ConditionFalse && ready.reason != platform.ReasonProgressing {
+			eventType = corev1.EventTypeWarning
+		}
+		r.Recorder.Eventf(app, nil, eventType, ready.reason, platform.EventActionReconcile, "%s", ready.message)
+	}
+	return nil
 }

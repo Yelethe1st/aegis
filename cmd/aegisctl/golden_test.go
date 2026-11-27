@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	platform "aegis.dev/aegis/api/v1alpha1"
@@ -38,7 +39,8 @@ func buildBinary(t *testing.T) string {
 }
 
 // fakeAPIServer serves one PlatformApplication GET with the given status code;
-// stale bumps metadata.generation past the observed status.
+// stale bumps metadata.generation past the observed status. It also serves
+// the Pod and Event lists that --diagnose reads.
 func fakeAPIServer(t *testing.T, code int, stale bool) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +48,25 @@ func fakeAPIServer(t *testing.T, code int, stale bool) string {
 		w.WriteHeader(code)
 		if code != http.StatusOK {
 			fmt.Fprintf(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","message":"denied or missing","code":%d}`, code)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v1/namespaces/team-payments/pods":
+			_ = json.NewEncoder(w).Encode(corev1.PodList{Items: []corev1.Pod{{
+				ObjectMeta: metav1.ObjectMeta{Name: "hello-5d8c7-q2x9z"},
+				Status: corev1.PodStatus{Phase: corev1.PodPending, ContainerStatuses: []corev1.ContainerStatus{{State: corev1.ContainerState{
+					Waiting: &corev1.ContainerStateWaiting{Reason: "ImagePullBackOff", Message: `Back-off pulling image "registry.example.com/hello:v2"`},
+				}}}},
+			}}})
+			return
+		case "/api/v1/namespaces/team-payments/events":
+			_ = json.NewEncoder(w).Encode(corev1.EventList{Items: []corev1.Event{
+				{InvolvedObject: corev1.ObjectReference{Kind: "PlatformApplication", Name: "hello"}, Type: "Normal", Reason: "Updated",
+					Message: "Updated Deployment hello to match the spec", EventTime: metav1.NewMicroTime(metav1.Unix(1700000000, 0).Time)},
+				{InvolvedObject: corev1.ObjectReference{Kind: "Pod", Name: "hello-5d8c7-q2x9z"}, Type: "Warning", Reason: "Failed", Count: 3,
+					Message: `Failed to pull image "registry.example.com/hello:v2"`, LastTimestamp: metav1.Unix(1700000060, 0)},
+				{InvolvedObject: corev1.ObjectReference{Kind: "PlatformApplication", Name: "other"}, Type: "Normal", Reason: "Created", Message: "not this application"},
+			}})
 			return
 		}
 		a := platform.PlatformApplication{
@@ -106,6 +127,8 @@ func TestGolden(t *testing.T) {
 		{"validate-no-file", static("validate")},
 		{"status-text", status(http.StatusOK, false)},
 		{"status-json", status(http.StatusOK, false, "--output", "json")},
+		{"status-diagnose", status(http.StatusOK, false, "--diagnose")},
+		{"status-diagnose-json", status(http.StatusOK, false, "--diagnose", "--output", "json")},
 		{"status-require-ready-stale", status(http.StatusOK, true, "--require-ready")},
 		{"status-forbidden", status(http.StatusForbidden, false)},
 		{"status-not-found", status(http.StatusNotFound, false)},

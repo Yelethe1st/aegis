@@ -28,7 +28,11 @@ func main() {
 	must(platform.AddToScheme(scheme))
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: metrics}, HealthProbeBindAddress: probes, LeaderElection: leader, LeaderElectionID: "aegis.platform.aegis.dev"})
 	must(err)
-	must((&controller.ApplicationReconciler{Client: mgr.GetClient(), Scheme: scheme}).SetupWithManager(mgr))
+	must((&controller.ApplicationReconciler{
+		Client:   mgr.GetClient(),
+		Scheme:   scheme,
+		Recorder: mgr.GetEventRecorder("aegis-controller"),
+	}).SetupWithManager(mgr))
 	must(mgr.AddHealthzCheck("healthz", healthz.Ping))
 	must(mgr.AddReadyzCheck("readyz", healthz.Ping))
 	must(mgr.Start(ctrl.SetupSignalHandler()))

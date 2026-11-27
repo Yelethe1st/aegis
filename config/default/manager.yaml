@@ -5,12 +5,6 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
 ---
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: aegis-controller
-  namespace: aegis-system
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:

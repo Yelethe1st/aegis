@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -46,7 +47,7 @@ var _ = Describe("PlatformApplication Controller", func() {
 		}
 	}
 	reconcileApp := func() error {
-		r := &ApplicationReconciler{Client: k8sClient, Scheme: scheme.Scheme}
+		r := &ApplicationReconciler{Client: k8sClient, Scheme: scheme.Scheme, Recorder: events.NewFakeRecorder(100)}
 		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 		return err
 	}
