@@ -1,4 +1,4 @@
 exit: 1
 --- stdout
 --- stderr
-expected exactly one YAML document
+rejected by shared validation: expected exactly one YAML document

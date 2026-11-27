@@ -1,4 +1,4 @@
 exit: 1
 --- stdout
 --- stderr
-cpu request exceeds limit
+rejected by shared validation: cpu request exceeds limit

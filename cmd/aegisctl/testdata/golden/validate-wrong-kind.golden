@@ -1,4 +1,4 @@
 exit: 1
 --- stdout
 --- stderr
-expected platform.aegis.dev/v1alpha1 PlatformApplication
+rejected by shared validation: expected platform.aegis.dev/v1alpha1 PlatformApplication

@@ -81,23 +81,22 @@ For each task:
 
 What the repo does not meet yet. Remove each entry when its task is merged.
 
-- **aegisctl uses stdlib `flag`, not Cobra/pflag.** No help tree, shell
-  completion or `--version`. Migration task 2.
-- **No kubeconform.** `aegisctl validate` and CI check only strict decoding plus
-  `Validate()`; no JSON-schema layer. Migration task 3.
-- **e2e tests are Python and shell, not Ginkgo/Gomega.**
-  `scripts/smoke-test.sh`, `scripts/isolation-test.py` and `scripts/gitops.py`
-  cover GC, isolation and GitOps on Kind but are outside the Go test toolchain.
-  No migration task scheduled yet.
+- **Kind cluster version lags the Go libraries.** The lab runs Kubernetes
+  1.35 while `k8s.io/*` is v0.37 (envtest also runs 1.37), because Argo CD 3.5
+  is tested only up to 1.36. Move the Kind node image to the libraries' minor
+  once Argo CD and Calico support it.
+
+Deliberate, documented departures from the Kubebuilder defaults are in
+[ADR 0007](docs/adr/0007-test-and-tooling-deviations.md).
 
 ## Commands
 
 ```sh
-make test build        # unit tests (race + vet) and binaries
-make test-integration  # envtest: real API server + generated CRD (downloads binaries to bin/envtest)
+make test build        # vet, unit tests, envtest suite; binaries
 make generate          # CRD and deep-copy code via pinned controller-gen
-make manifests         # validate Kustomize assembly
+make manifests         # regenerate CRD JSON schemas; kubeconform all manifests
 make local-up          # Kind cluster, Calico, controller, sample tenants
+make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up
 make test-isolation    # two-tenant RBAC, network and quota tests
 make gitops-up && make test-gitops
 make security-check    # Trivy gates and SBOMs

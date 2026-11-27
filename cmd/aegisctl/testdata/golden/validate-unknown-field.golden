@@ -1,4 +1,4 @@
 exit: 1
 --- stdout
 --- stderr
-error unmarshaling JSON: while decoding JSON: json: unknown field "rollout"
+rejected by shared validation: error unmarshaling JSON: while decoding JSON: json: unknown field "rollout"

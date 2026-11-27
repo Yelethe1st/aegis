@@ -74,7 +74,7 @@ The CLI does not write to Kubernetes. Submit declarations through your reviewed
 GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
 To try the complete local Git-to-cluster path, run `make gitops-up` after
 `make local-up`, then follow the [GitOps workflow](gitops/README.md). The local fixture
-requires Python 3 and Git and creates no hosted repository.
+requires Git and creates no hosted repository.
 For shared environments, publish images and use immutable digests. Local `:dev`
 tags are intentionally limited to the Kind demonstration.
 
@@ -82,24 +82,27 @@ tags are intentionally limited to the Kind demonstration.
 
 ```sh
 make generate                 # pinned controller-gen; CRD and deep-copy code
-make test                     # Go race detector and vet
-make build                    # bin/aegis-controller and bin/aegisctl
-make manifests                # validate Kustomize assembly
+make test                     # vet, unit tests and the envtest suite (real API server)
+make build                    # bin/aegis-controller and bin/aegisctl (VERSION=... for --version)
+make manifests                # regenerate CRD JSON schemas; kubeconform every manifest
 make security-tools           # install checksum-pinned Trivy
 make test-security            # prove vulnerable image/secret rejection
 make security-check           # scan source and rebuilt release images, emit SBOMs
-./scripts/smoke-test.sh        # mutates only the Kind sample application
-make test-isolation            # RBAC, network isolation and quotas in both tenants
-make gitops-up                 # hand application declarations to Argo CD
-make test-gitops               # commits, drift repair, health, revert and prune
+make test-lifecycle           # Kind e2e: mutates only the sample application
+make test-isolation           # Kind e2e: RBAC, network isolation and quotas in both tenants
+make gitops-up                # hand application declarations to Argo CD
+make test-gitops              # Kind e2e: commits, drift repair, health, revert and prune
 make local-down               # deletes the entire aegis Kind cluster
 ```
 
-The smoke test checks scaling, Service recreation, controller restart and finalized
-deletion/recreation. Unit tests exercise ownership conflicts, partial API failure,
-invalid specifications, drift correction and readiness. Generated code is included
-and checked for drift in CI. CI has not run on a hosted repository until this code
-is pushed. For local controller debugging, install the CRD, stop the in-cluster
+Tests follow the Kubebuilder layout in three layers: unit tests (the fake client
+only for pure logic), an envtest suite in `internal/controller` for defaulting,
+schema/CEL validation, status, finalizers and owner references, and a Ginkgo e2e
+suite in `test/e2e` for garbage collection, networking, tenant isolation and
+GitOps. The e2e stages run in order: lifecycle and isolation before `make
+gitops-up`, gitops after. Generated code and schemas are checked for drift in CI.
+`aegisctl completion bash|zsh|fish|powershell` prints shell completion.
+For local controller debugging, install the CRD, stop the in-cluster
 controller, and run `go run ./cmd/controller --leader-elect=false` against a lab
 kubeconfig; never run two non-electing writers against the same applications.
 

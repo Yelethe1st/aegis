@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object paths=./api/... crd:crdVersions=v1 output:crd:artifacts:config=config/crd
@@ -50,10 +50,34 @@ build:
 	go build -o bin/aegis-controller ./cmd/controller
 	go build -ldflags "-X aegis.dev/aegis/internal/cli.version=$(VERSION)" -o bin/aegisctl ./cmd/aegisctl
 
-manifests:
-	kubectl kustomize config/default > /dev/null
-	kubectl kustomize gitops/argocd > /dev/null
-	kubectl kustomize gitops/environments/dev > /dev/null
+# Regenerate the committed CRD JSON schemas, then schema-check every manifest
+# the repo ships or renders, built-in kinds included.
+manifests: schemas kubeconform
+
+schemas:
+	./hack/crd-schemas/generate.sh
+
+# kubeconform's version comes from go.mod (aegisctl embeds it as a library).
+KUBECONFORM = go run github.com/yannh/kubeconform/cmd/kubeconform
+# Built-in schemas match the Kind cluster's Kubernetes version.
+KUBECONFORM_K8S_VERSION ?= 1.35.0
+CRDS_CATALOG = https://raw.githubusercontent.com/datreeio/CRDs-catalog/d330ce2bbe064d75a1ff289d09f0a4dadb8f3f8e
+SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json
+# deploy/argocd/patch.yaml and deploy/calico are kustomize patches, not
+# complete objects; they are checked as part of the installs that use them.
+# No published schema covers CustomResourceDefinition itself; the generated
+# CRD is instead loaded into a real API server by every envtest run.
+kubeconform:
+	{ for k in config/default config/samples gitops/argocd gitops/environments/dev; do \
+		kubectl kustomize "$$k" && echo ---; done; \
+	  for f in config/tenants/*.yaml deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml; do \
+		cat "$$f" && echo ---; done; \
+	  go run ./cmd/aegisctl render --name rendered --namespace team-payments --image registry.example.com/rendered:v1; \
+	} | $(KUBECONFORM) -strict -summary -kubernetes-version $(KUBECONFORM_K8S_VERSION) \
+		-skip CustomResourceDefinition \
+		-schema-location default \
+		-schema-location 'config/schemas/$(SCHEMA_TEMPLATE)' \
+		-schema-location '$(CRDS_CATALOG)/$(SCHEMA_TEMPLATE)' -
 
 install:
 	kubectl apply -k config/crd
