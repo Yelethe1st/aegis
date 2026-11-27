@@ -60,6 +60,8 @@ jobs:
         with:
           install_only: true
           version: v0.31.0
+          # Match the Kind node (1.35): kubectl supports only one minor of skew.
+          kubectl_version: v1.35.0
       - run: make local-up
       # Ginkgo e2e stages; lifecycle and isolation must precede GitOps adoption.
       - run: make test-lifecycle

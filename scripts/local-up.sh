@@ -17,7 +17,13 @@ docker build -t aegis-controller:dev .
 docker build -t aegis-hello:dev -f examples/hello/Dockerfile .
 kind load docker-image --name aegis aegis-controller:dev aegis-hello:dev
 kubectl --context kind-aegis apply -k config/default
-kubectl --context kind-aegis wait --for=condition=Established crd/platformapplications.platform.aegis.dev --timeout=60s
+# Poll: some kubectl versions error while a new CRD has no status.conditions yet.
+crd=crd/platformapplications.platform.aegis.dev
+for _ in $(seq 60); do
+  [ "$(kubectl --context kind-aegis get "$crd" -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ] && break
+  sleep 1
+done
+[ "$(kubectl --context kind-aegis get "$crd" -o jsonpath='{.status.conditions[?(@.type=="Established")].status}')" = True ] || { echo "$crd not Established" >&2; exit 1; }
 kubectl --context kind-aegis rollout restart deployment/aegis-controller -n aegis-system
 kubectl --context kind-aegis rollout status deployment/aegis-controller -n aegis-system --timeout=120s
 kubectl --context kind-aegis apply -f config/tenants

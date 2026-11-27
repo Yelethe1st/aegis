@@ -25,7 +25,15 @@ configMapGenerator:
       - resource.customizations.health.platform.aegis.dev_PlatformApplication=health.lua
 YAML
 k apply --server-side --field-manager=aegis-argocd-bootstrap -k "$work"
-k wait --for=condition=Established crd/applications.argoproj.io crd/appprojects.argoproj.io --timeout=60s
+# Poll rather than `kubectl wait --for=condition`: some kubectl versions error,
+# instead of waiting, while a new CRD's status.conditions is still empty.
+for crd in applications.argoproj.io appprojects.argoproj.io; do
+  for _ in $(seq 60); do
+    [ "$(k get "crd/$crd" -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ] && break
+    sleep 1
+  done
+  [ "$(k get "crd/$crd" -o jsonpath='{.status.conditions[?(@.type=="Established")].status}')" = True ] || { echo "CRD $crd not Established" >&2; exit 1; }
+done
 k apply -f deploy/argocd/tenant-rbac.yaml
 # Disable the permissive default project. Each tenant has an explicit project.
 k apply -f - <<'YAML'
