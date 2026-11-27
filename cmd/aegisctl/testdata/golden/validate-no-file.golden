@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+usage: aegisctl validate FILE

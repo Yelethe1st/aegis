@@ -1,0 +1,20 @@
+exit: 0
+--- stdout
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: payments
+  namespace: team-payments
+spec:
+  image: registry.example.com/payments:v1
+  port: 8080
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 128Mi
+    requests:
+      cpu: 100m
+      memory: 64Mi
+status: {}
+--- stderr

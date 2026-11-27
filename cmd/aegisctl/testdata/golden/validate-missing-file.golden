@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+open testdata/manifests/does-not-exist.yaml: no such file or directory

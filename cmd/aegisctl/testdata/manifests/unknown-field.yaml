@@ -1,0 +1,8 @@
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: hello
+  namespace: team-payments
+spec:
+  image: registry.example.com/hello:v1
+  rollout: Canary

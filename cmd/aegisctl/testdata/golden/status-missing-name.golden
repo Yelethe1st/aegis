@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+status requires valid --name and --namespace, with no positional arguments

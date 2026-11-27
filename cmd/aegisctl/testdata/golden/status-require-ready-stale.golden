@@ -1,0 +1,9 @@
+exit: 1
+--- stdout
+team-payments/hello
+State: Pending
+Generation: 3 (observed 2)
+Replicas: 1 ready / 1 desired
+Condition Ready: True (Available, generation 2): Desired replicas are available
+--- stderr
+application team-payments/hello is Pending

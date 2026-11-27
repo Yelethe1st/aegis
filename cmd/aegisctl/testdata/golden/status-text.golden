@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+team-payments/hello
+State: Ready
+Generation: 2 (observed 2)
+Replicas: 1 ready / 1 desired
+Condition Ready: True (Available, generation 2): Desired replicas are available
+--- stderr

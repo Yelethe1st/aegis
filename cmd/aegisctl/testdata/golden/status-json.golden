@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"namespace":"team-payments","name":"hello","state":"Ready","generation":2,"observedGeneration":2,"desiredReplicas":1,"readyReplicas":1,"conditions":[{"type":"Ready","status":"True","observedGeneration":2,"lastTransitionTime":"2023-11-14T22:13:20Z","reason":"Available","message":"Desired replicas are available"}]}
+--- stderr

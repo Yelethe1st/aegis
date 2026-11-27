@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+invalid port or replica count
