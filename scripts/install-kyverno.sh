@@ -20,7 +20,17 @@ k apply --server-side --field-manager=aegis-bootstrap -f "$work/install.yaml" >/
 for d in admission background cleanup reports; do
   k -n kyverno rollout status "deployment/kyverno-$d-controller" --timeout=300s
 done
-k apply --server-side --field-manager=aegis-bootstrap -k config/policies
+# Kyverno validates policies through its own webhook, which can refuse
+# connections for a few seconds after the rollout reports available (the
+# Service endpoint and Calico routing lag the Pod). Retry until it answers.
+for attempt in $(seq 60); do
+  if out=$(k apply --server-side --field-manager=aegis-bootstrap -k config/policies 2>&1); then
+    echo "$out"
+    break
+  fi
+  [ "$attempt" -lt 60 ] || { echo "$out" >&2; exit 1; }
+  sleep 2
+done
 # A policy only enforces once Kyverno has registered its webhook.
 for p in aegis-application-images aegis-pod-images; do
   k wait --for=jsonpath='{.status.conditionStatus.ready}'=true "validatingpolicy.policies.kyverno.io/$p" --timeout=120s
