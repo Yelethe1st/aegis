@@ -73,6 +73,10 @@ jobs:
       - if: failure()
         run: |
           kubectl --context kind-aegis get pods -A -o wide
+          # Warning events carry the reason behind ImagePullBackOff, FailedCreate
+          # and admission denials.
+          kubectl --context kind-aegis get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -60
+          kubectl --context kind-aegis get validatingpolicies.policies.kyverno.io || true
           kubectl --context kind-aegis get networkpolicy,resourcequota -A
           kubectl --context kind-aegis -n argocd get applications -o yaml || true
           kubectl --context kind-aegis -n argocd logs statefulset/argocd-application-controller --tail=100 || true
