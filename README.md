@@ -152,3 +152,8 @@ Read the [ownership ADR](docs/adr/0001-ownership-and-api.md),
 [GitOps workflow](gitops/README.md),
 [troubleshooting runbook](docs/runbooks/application-not-ready.md) and
 [roadmap](docs/roadmap.md) before extending the platform.
+
+## Security and licence
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Aegis is licensed under the [Apache License 2.0](LICENSE).
