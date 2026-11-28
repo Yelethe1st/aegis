@@ -13,9 +13,12 @@ if ! kind get clusters | grep -qx aegis; then
 fi
 kind export kubeconfig --name aegis
 ./scripts/install-calico.sh
+# Tenant images are built under aegis.local/, the lab-only registry host the
+# admission policies allow; see docs/security/admission-policy.md.
 docker build -t aegis-controller:dev .
-docker build -t aegis-hello:dev -f examples/hello/Dockerfile .
-kind load docker-image --name aegis aegis-controller:dev aegis-hello:dev
+docker build -t aegis.local/hello:dev -f examples/hello/Dockerfile .
+kind load docker-image --name aegis aegis-controller:dev aegis.local/hello:dev
+./scripts/install-kyverno.sh
 kubectl --context kind-aegis apply -k config/default
 # Poll: some kubectl versions error while a new CRD has no status.conditions yet.
 crd=crd/platformapplications.platform.aegis.dev

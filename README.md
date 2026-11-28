@@ -33,14 +33,16 @@ workloads; local tenant RBAC/quotas/policy manifests; render/validate and read-o
 status CLI with Pod and Event diagnostics;
 Go tests; GitHub Actions workflow; Docker and Kind setup; two-tenant isolation tests;
 Argo CD Core with scoped projects, health reporting, self-healing and Git revert;
-image vulnerability gates, redacted secret checks and CycloneDX SBOMs.
+image vulnerability gates, redacted secret checks and CycloneDX SBOMs; Kyverno
+admission policy that accepts only digest-pinned images from the project registry
+(or lab-built `aegis.local/` images) in tenant namespaces.
 
 ## Local quickstart
 
 Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.27.3+, Make, curl and
 shasum. `make manifests` and the security targets also need Python 3. The local setup creates a two-node
-cluster named `aegis` with Calico VXLAN networking, exports its kubeconfig and
-builds two images.
+cluster named `aegis` with Calico VXLAN networking and Kyverno admission policy,
+exports its kubeconfig and builds two images.
 Set `KUBECONFIG` to a separate path to keep your default kubeconfig untouched.
 Initial custom-resource quota accounting can take several minutes. It creates no AWS
 resources. Allow enough Docker memory for two Kubernetes nodes and image builds.
@@ -60,9 +62,13 @@ requires no writable filesystem. To render a declaration for review:
 
 ```sh
 ./bin/aegisctl render --name payments --namespace team-payments \
-  --image registry.example.com/payments:v1 > payments.yaml
+  --image ghcr.io/yelethe1st/payments:v1@sha256:<digest> > payments.yaml
 ./bin/aegisctl validate payments.yaml
 ```
+
+Tenant namespaces only admit digest-pinned images from `ghcr.io/yelethe1st/`, or
+lab images under `aegis.local/`; see [tenant admission policy](docs/security/admission-policy.md).
+`validate` checks the schema, not the admission policy.
 
 Inspect an existing application:
 
@@ -90,6 +96,7 @@ make build                    # bin/aegis-controller and bin/aegisctl (VERSION=.
 make manifests                # regenerate CRD JSON schemas; kubeconform every manifest
 make security-tools           # install checksum-pinned Trivy
 make test-security            # prove vulnerable image/secret rejection
+make test-policies            # Kyverno CLI tests for the tenant admission policies
 make security-check           # scan source and rebuilt release images, emit SBOMs
 make test-lifecycle           # Kind e2e: mutates only the sample application
 make test-isolation           # Kind e2e: RBAC, network isolation and quotas in both tenants
@@ -134,7 +141,8 @@ kubeconfig; never run two non-electing writers against the same applications.
   claimed without measurements.
 
 See the [security pipeline](docs/security/supply-chain.md) for gate policy, artifacts
-and reproduction commands.
+and reproduction commands, and [tenant admission policy](docs/security/admission-policy.md)
+for the image rules Kyverno enforces.
 
 See [local platform validation](docs/validation.md) and
 [GitOps validation](docs/validation-gitops.md), and

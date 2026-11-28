@@ -17,7 +17,7 @@ do not establish production readiness. See [validation evidence](validation.md).
 | Network/TLS | ClusterIP, Calico VXLAN and bidirectional isolation test suite | ingress/Gateway, DNS, TLS and connectivity runbook |
 | Identity/secrets | Scoped developer RBAC, hardened workloads | EKS workload identity, External Secrets, Secrets Manager and rotation experiment |
 | Observability | Structured controller logs, standard runtime metrics, health/status, `events.k8s.io/v1` Events on change and Ready transitions | Prometheus/Grafana/Loki/OTel, SLOs, alerts, dashboards and incident evidence |
-| Policy | Schema/runtime validation and pod security | Image policy, Kyverno/OPA, scan denial, signed admission, runtime security |
+| Policy | Schema/runtime validation, pod security, Trivy scan denial, Kyverno admission policy (approved registry and digest-pinned images, denied in both tenants and in the Argo CD sync path) | Signed admission (Cosign `ImageValidatingPolicy`), production admission policies, runtime security |
 | Tenancy | Two tenants, quotas, LimitRange, RBAC and executable network/admission tests | Noisy-neighbour load experiment; onboarding lifecycle |
 | Control plane | Create/update/delete, ownership, finalizer, conditions, Events, retries, leader election, RBAC generated from markers; unit tests for conflict, transient write and read failures | Scale benchmarks, rate-limiter tuning and `v1alpha1` → `v1beta1` migration with a conversion webhook |
 | Delivery | Native Deployment rolling updates | Argo Rollouts canary analysis, traffic routing and measured abort/recovery |

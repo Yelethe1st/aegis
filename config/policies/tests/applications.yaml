@@ -1,0 +1,95 @@
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: lab-image
+  namespace: team-payments
+spec:
+  image: aegis.local/hello:dev
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: ghcr-digest
+  namespace: team-payments
+spec:
+  image: ghcr.io/yelethe1st/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: ghcr-tag-and-digest
+  namespace: team-orders
+spec:
+  image: ghcr.io/yelethe1st/hello:v1@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: ghcr-tag-only
+  namespace: team-payments
+spec:
+  image: ghcr.io/yelethe1st/hello:v1
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: other-registry
+  namespace: team-payments
+spec:
+  image: docker.io/library/nginx@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: docker-hub-tag
+  namespace: team-orders
+spec:
+  image: nginx:1.27
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: unqualified-lab-name
+  namespace: team-payments
+spec:
+  image: aegis-hello:dev
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: other-ghcr-owner
+  namespace: team-payments
+spec:
+  image: ghcr.io/someone-else/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: lookalike-ghcr-owner
+  namespace: team-payments
+spec:
+  image: ghcr.io/yelethe1st-evil/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: lookalike-lab-registry
+  namespace: team-payments
+spec:
+  image: aegis.local.attacker.example/hello:dev
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: invalid-reference
+  namespace: team-payments
+spec:
+  image: Not A Valid::Image
+---
+apiVersion: platform.aegis.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: outside-tenants
+  namespace: default
+spec:
+  image: nginx:1.27

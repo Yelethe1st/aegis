@@ -73,6 +73,13 @@ of the original replica count. It also tests Git-driven pruning with Aegis clean
 unapproved repositories/destinations
 and verifies that generated children are not in Argo's tracked resource set.
 
+A declaration the [admission policy](../docs/security/admission-policy.md) denies
+never reaches the cluster. The sync for that revision fails with the policy
+message, the Application stays OutOfSync and the previous version keeps running.
+`make test-gitops` exercises this with a tag-only image. A fixture seeded before the
+policy existed declares `aegis-hello:dev`. Commit the move to `aegis.local/hello:dev`
+(matching `gitops/environments`) and publish; do not reset its history.
+
 Revert Git to roll back an automated Application. An imperative cluster edit is
 self-healed, and an imperative Argo rollback would conflict with the declared Git
 revision. A manifest revert does not roll back databases or external side effects.

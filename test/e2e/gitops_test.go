@@ -165,6 +165,27 @@ var _ = Describe("GitOps delivery", Ordered, Label("gitops"), func() {
 		waitSynced(publish(), "Healthy")
 	})
 
+	It("fails the sync of a commit the admission policy denies, keeping the running version, and recovers by revert", func() {
+		image := regexp.MustCompile(`(?m)^  image: .+$`)
+		Expect(image.FindString(readFile(payments))).To(Equal("  image: aegis.local/hello:dev"))
+		writeFile(payments, image.ReplaceAllString(readFile(payments), "  image: ghcr.io/yelethe1st/hello:v1"))
+		denied := commit("Exercise an image the admission policy denies")
+		app := utils.Applications[0]
+		// Kyverno rejects the apply; Argo CD reports the denial on the
+		// sync operation for that revision and leaves the live object alone.
+		Eventually(func() string {
+			return kubectl("-n", "argocd", "get", "application", app, "-o",
+				`jsonpath={.status.operationState.syncResult.revision} {.status.operationState.phase} {.status.sync.status} {.status.operationState.message}`)
+		}).WithTimeout(4 * time.Minute).Should(SatisfyAll(
+			HavePrefix(denied+" Failed OutOfSync "),
+			ContainSubstring("must be pinned by digest"),
+		))
+		Expect(kubectl("-n", "team-payments", "get", "papp", "hello", "-o", "jsonpath={.spec.image}")).To(Equal("aegis.local/hello:dev"))
+		Expect(kubectl("-n", "team-payments", "get", "deployment", "hello", "-o", "jsonpath={.spec.template.spec.containers[0].image}")).To(Equal("aegis.local/hello:dev"))
+		git("revert", "--no-edit", "HEAD")
+		waitSynced(publish(), "Healthy")
+	})
+
 	It("rolls back with git revert, not an imperative Argo rollback", func() {
 		git("revert", "--no-edit", scaled)
 		waitSynced(publish(), "Healthy")

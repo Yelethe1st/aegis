@@ -21,6 +21,11 @@ kubectl --context kind-aegis -n team-payments get papp hello -o yaml
   CRD availability, quota accounting and Argo controller RBAC. It intentionally
   cannot deploy Services, Deployments or cluster-scoped resources from the tenant
   repository; only PlatformApplication declarations are supported.
+  `admission webhook "vpol.validate.kyverno.svc-fail" denied the request` means the
+  image broke the [admission policy](../security/admission-policy.md). Pin a digest
+  from the approved registry in Git, or revert the commit; the previous version
+  keeps running. `READY` false in `kubectl get validatingpolicies` means Kyverno
+  is not enforcing, and tenant Pod creation fails closed.
 - **Synced / Progressing:** Aegis has not observed the current generation, or the
   desired Deployment revision is still rolling out. Inspect Deployment/Pod events.
   Do not interpret Synced as proof of readiness.

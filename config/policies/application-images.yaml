@@ -1,0 +1,47 @@
+# Tenant applications may only run images Aegis can trace: digest-pinned
+# images from the project's registry, or images built into the Kind lab.
+#
+# aegis.local/ is a reserved, non-resolvable registry host for images built
+# by make local-up and loaded into Kind; no registry can serve it, so it
+# cannot pull anything from the internet. Shared clusters drop that branch.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: aegis-application-images
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  # Admission only: Kyverno needs no read access to PlatformApplications.
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - {key: platform.aegis.dev/tenant, operator: Exists}
+    resourceRules:
+      - apiGroups: [platform.aegis.dev]
+        apiVersions: [v1alpha1]
+        operations: [CREATE, UPDATE]
+        resources: [platformapplications]
+  variables:
+    - name: ref
+      expression: object.spec.image
+    - name: valid
+      expression: isImage(variables.ref)
+    - name: lab
+      expression: variables.valid && image(variables.ref).registry() == 'aegis.local'
+  validations:
+    - expression: variables.valid
+      messageExpression: "'spec.image ' + variables.ref + ' is not a valid image reference'"
+      reason: Invalid
+    - expression: >-
+        !variables.valid || variables.lab ||
+        (image(variables.ref).registry() == 'ghcr.io' && image(variables.ref).repository().startsWith('yelethe1st/'))
+      messageExpression: "'spec.image ' + variables.ref + ' is not from an approved registry: use ghcr.io/yelethe1st/ (or aegis.local/ in the Kind lab)'"
+      reason: Forbidden
+    - expression: "!variables.valid || variables.lab || image(variables.ref).containsDigest()"
+      messageExpression: "'spec.image ' + variables.ref + ' must be pinned by digest (@sha256:...)'"
+      reason: Forbidden

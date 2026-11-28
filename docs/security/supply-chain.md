@@ -93,8 +93,9 @@ platform in a future multi-platform release.
 
 ## Remaining delivery milestones
 
-A hosted Git repository/remote, ECR/OIDC publishing, immutable registry references,
-Cosign/provenance, signed admission and environment promotion are not configured.
+ECR/OIDC publishing, Cosign/provenance, signed admission and environment promotion
+are not configured. Admission already requires digest-pinned images from the
+project registry in tenant namespaces; see [tenant admission policy](admission-policy.md).
 The security job needs no publishing credentials. Add publishing only after the
 registry, repository and identity configuration are concrete, and publish the
 exact tested image rather than rebuilding after the gate.

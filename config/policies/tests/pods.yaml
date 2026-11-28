@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lab-probe
+  namespace: team-payments
+spec:
+  containers:
+    - {name: c0, image: 'aegis.local/probe:dev'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ghcr-with-lab-init
+  namespace: team-orders
+spec:
+  initContainers:
+    - {name: init0, image: 'aegis.local/probe:dev'}
+  containers:
+    - {name: c0, image: 'ghcr.io/yelethe1st/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unpinned-init
+  namespace: team-payments
+spec:
+  initContainers:
+    - {name: init0, image: 'busybox:1.37'}
+  containers:
+    - {name: c0, image: 'aegis.local/hello:dev'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unpinned-sidecar
+  namespace: team-orders
+spec:
+  containers:
+    - {name: c0, image: 'aegis.local/hello:dev'}
+    - {name: c1, image: 'ghcr.io/yelethe1st/proxy:v2'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: system-pod
+  namespace: kube-system
+spec:
+  containers:
+    - {name: c0, image: 'registry.k8s.io/pause:3.10'}

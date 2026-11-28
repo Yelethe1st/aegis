@@ -57,6 +57,7 @@ repo as technical debt to fix, not choices to keep.
 | Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart) |
 | aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
 | GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options |
+| Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies`, decision in ADR 0008 |
 | Supply chain | Trivy docs (image scanning, secret scanning, SBOM); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
 | Roadmap: EKS | EKS Best Practices Guide |
@@ -87,7 +88,9 @@ What the repo does not meet yet. Remove each entry when its task is merged.
   once Argo CD and Calico support it.
 
 Deliberate, documented departures from the Kubebuilder defaults are in
-[ADR 0007](docs/adr/0007-test-and-tooling-deviations.md).
+[ADR 0007](docs/adr/0007-test-and-tooling-deviations.md). The `aegis.local/` lab
+image host and the manifest (not Helm) Kyverno install are recorded in
+[ADR 0008](docs/adr/0008-admission-policy.md).
 
 ## Commands
 
@@ -99,6 +102,7 @@ make local-up          # Kind cluster, Calico, controller, sample tenants
 make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up
 make test-isolation    # two-tenant RBAC, network and quota tests
 make gitops-up && make test-gitops
+make test-policies     # Kyverno CLI tests for config/policies
 make security-check    # Trivy gates and SBOMs
 make local-down
 ```

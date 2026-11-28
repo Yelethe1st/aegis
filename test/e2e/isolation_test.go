@@ -19,7 +19,7 @@ import (
 // as administrator: impersonation exercises developer privileges, while the
 // network and quota fixtures need permissions denied to developers.
 var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
-	const probeImage = "aegis-probe:dev"
+	const probeImage = "aegis.local/probe:dev"
 	run := "isolation-" + randomSuffix()
 	// Per tenant: the hello Service URL and the backing Pod IP URL.
 	targets := map[string][2]string{}
@@ -27,11 +27,14 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 	meta := func(name, ns string) map[string]any {
 		return map[string]any{"name": name, "namespace": ns, "labels": map[string]string{"aegis-test-run": run}}
 	}
-	application := func(name, ns string) map[string]any {
+	applicationWithImage := func(name, ns, image string) map[string]any {
 		return map[string]any{
 			"apiVersion": "platform.aegis.dev/v1alpha1", "kind": "PlatformApplication",
-			"metadata": meta(name, ns), "spec": map[string]any{"image": "aegis-hello:dev", "replicas": 0},
+			"metadata": meta(name, ns), "spec": map[string]any{"image": image, "replicas": 0},
 		}
+	}
+	application := func(name, ns string) map[string]any {
+		return applicationWithImage(name, ns, "aegis.local/hello:dev")
 	}
 	probePod := func(name, ns, cpu string) map[string]any {
 		return map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta(name, ns), "spec": map[string]any{
@@ -203,7 +206,9 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			for _, vr := range [][2]string{{"create", "platformapplications"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"}} {
 				access(actor, dst, vr[0], vr[1], false)
 			}
-			for _, vr := range [][2]string{{"create", "deployments"}, {"patch", "networkpolicies"}, {"patch", "resourcequotas"}, {"create", "rolebindings"}, {"get", "secrets"}} {
+			for _, vr := range [][2]string{{"create", "deployments"}, {"patch", "networkpolicies"}, {"patch", "resourcequotas"}, {"create", "rolebindings"}, {"get", "secrets"},
+				// Tenants cannot exempt themselves from the admission policy.
+				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"}} {
 				access(actor, src, vr[0], vr[1], false)
 			}
 			create(application(run+"-forbidden", dst), actor, "is forbidden")
@@ -247,6 +252,26 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			create(application(run+"-overflow", ns), actor, "exceeded quota")
 			By("keeping the other tenant's serving path available")
 			probe(other, "allow", targets[other][0], false)
+		})
+	}
+
+	// Kyverno policies from config/policies; their offline cases are in
+	// config/policies/tests (make test-policies).
+	for _, ns := range Tenants {
+		It("denies images without a traceable source at admission in "+ns, func() {
+			const digest = "@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f"
+			actor := developer(ns)
+			By("rejecting a developer's application with a mutable tag")
+			create(applicationWithImage(run+"-tag", ns, "ghcr.io/yelethe1st/hello:v1"), actor, "must be pinned by digest")
+			By("rejecting a developer's application from an unapproved registry, even by digest")
+			create(applicationWithImage(run+"-registry", ns, "docker.io/library/nginx"+digest), actor, "is not from an approved registry")
+			By("rejecting an administrator's Pod too: the Pod policy is a backstop for every creator")
+			pod := probePod(run+"-unapproved", ns, "10m")
+			pod["spec"].(map[string]any)["containers"].([]map[string]any)[0]["image"] = "busybox:1.37"
+			create(pod, "", "images not from an approved registry")
+			for _, obj := range []string{"papp/" + run + "-tag", "papp/" + run + "-registry", "pod/" + run + "-unapproved"} {
+				Expect(tryKubectl("-n", ns, "get", obj).ExitCode).NotTo(BeZero(), "denied %s was persisted", obj)
+			}
 		})
 	}
 })

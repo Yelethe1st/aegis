@@ -24,6 +24,8 @@ jobs:
       # Unit tests and the envtest suite (Kubebuilder layout), against the
       # committed, up-to-date CRD.
       - run: make test build
+      # Kyverno CLI unit tests for the tenant admission policies.
+      - run: make test-policies
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 25

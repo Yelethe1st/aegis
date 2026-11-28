@@ -1,0 +1,93 @@
+# Tenant admission policy
+
+Kyverno enforces where tenant images may come from. The decision and the
+alternatives are in [ADR 0008](../adr/0008-admission-policy.md).
+
+## Enforced rule
+
+In every namespace labelled `platform.aegis.dev/tenant`, an image must be one of:
+
+| Allowed | Example |
+| --- | --- |
+| From `ghcr.io/yelethe1st/`, pinned by digest (a tag may also be present) | `ghcr.io/yelethe1st/hello:v1@sha256:4f2a…` |
+| A Kind lab image under the reserved host `aegis.local/` | `aegis.local/hello:dev` |
+
+Two `ValidatingPolicy` resources in [config/policies](../../config/policies)
+apply it:
+
+- **`aegis-application-images`** checks `PlatformApplication.spec.image` at
+  admission. Developers, `kubectl apply` and Argo CD syncs are all rejected
+  before the controller sees the declaration.
+- **`aegis-pod-images`** checks every container, init container and ephemeral
+  container of every Pod in a tenant namespace, including Pods created by an
+  administrator. It also runs in background mode, so Kyverno's policy reports
+  list Pods that existed before the policy did.
+
+Both policies deny the request (`validationActions: [Deny]`) and fail closed
+(`failurePolicy: Fail`). The messages name the image and the rule it broke:
+
+```text
+spec.image ghcr.io/yelethe1st/hello:v1 must be pinned by digest (@sha256:...)
+spec.image nginx:1.27 is not from an approved registry: use ghcr.io/yelethe1st/ (or aegis.local/ in the Kind lab)
+```
+
+Images under `aegis.local/` exist only in the Kind lab. They are built by
+`make local-up`, loaded into the nodes with `kind load`, and no registry can
+serve them. Unqualified names such as `hello:dev` are rejected, because
+Kubernetes resolves them to Docker Hub.
+
+## In the GitOps flow
+
+A commit with a denied image does not reach the cluster. Argo CD's sync for
+that revision fails with the policy message, the application stays
+`OutOfSync`, and the previous declaration and Deployment keep running:
+
+```sh
+kubectl --context kind-aegis -n argocd get application aegis-payments-dev \
+  -o jsonpath='{.status.operationState.message}'
+```
+
+Fix the image in Git, or `git revert` the commit. Do not change the policy to
+let a release through.
+
+## Reproduce
+
+```sh
+make test-policies     # Kyverno CLI cases (no cluster): config/policies/tests
+make local-up          # installs Kyverno v1.20.0 and the policies
+make test-isolation    # denials in both tenants, for developers and administrators
+make gitops-up && make test-gitops   # denied commit fails the Argo CD sync
+```
+
+`make test-policies` installs the checksum-pinned Kyverno CLI into `./bin` and
+runs [config/policies/tests/kyverno-test.yaml](../../config/policies/tests/kyverno-test.yaml).
+The cases include look-alike owners (`ghcr.io/yelethe1st-evil/`), look-alike
+lab hosts (`aegis.local.attacker.example/`), unqualified names, invalid
+references, and namespaces outside the tenant selector. CI runs it in the
+`verify` job, and the Kind suites in the `integration` job.
+
+## Changing the policy
+
+- Add a registry, for example ECR in the AWS milestone, to both policies,
+  with passing and failing cases in `config/policies/tests`.
+- Exceptions use Kyverno `PolicyException` (`policies.kyverno.io/v1`) and are
+  administrator-only. Tenants have no RBAC for policies or exceptions.
+- Check `kubectl --context kind-aegis get validatingpolicies`: `READY` must be
+  `true`, or the webhook is not registered and nothing is enforced.
+
+## Limits
+
+- Kyverno runs as a single replica in the lab. With `failurePolicy: Fail`,
+  tenant Pods cannot be created while its admission controller is down.
+- The rule controls where images come from, not what they contain or who
+  built them. Image signature verification (Cosign, `ImageValidatingPolicy`)
+  is the next milestone.
+- Platform namespaces (`aegis-system`, `argocd`, `kyverno`, `kube-system`)
+  are outside the tenant selector.
+
+References: [Kyverno ValidatingPolicy](https://kyverno.io/docs/policy-types/validating-policy/),
+[Kyverno CEL libraries (image)](https://kyverno.io/docs/policy-types/cel-libraries/),
+[Kyverno CLI test](https://kyverno.io/docs/kyverno-cli/reference/kyverno_test/),
+[Kyverno releases and compatibility](https://kyverno.io/docs/installation/releases/),
+[Kubernetes ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/),
+[Kubernetes images: image names](https://kubernetes.io/docs/concepts/containers/images/#image-names).

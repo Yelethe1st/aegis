@@ -4,6 +4,6 @@ metadata:
   name: hello
   namespace: team-payments
 spec:
-  image: aegis-hello:dev
+  image: aegis.local/hello:dev
   port: 8080
   replicas: 1
