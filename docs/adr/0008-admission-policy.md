@@ -64,5 +64,5 @@ Three standard options exist:
 - Kyverno's images are referenced by tag in the release manifest. The
   manifest checksum fixes which images are referenced, not their content.
   Pinning by digest needs the Helm chart's image values.
-- The next milestone adds an `ImageValidatingPolicy` requiring a Cosign
-  signature from this repository's CI workflow.
+- Signed admission per team is added by
+  [ADR 0009](0009-tenant-signing-identity.md).

@@ -30,6 +30,11 @@ done
 kubectl --context kind-aegis rollout restart deployment/aegis-controller -n aegis-system
 kubectl --context kind-aegis rollout status deployment/aegis-controller -n aegis-system --timeout=120s
 kubectl --context kind-aegis apply -f config/tenants
+# Each tenant's signed-image policy only enforces once Kyverno registers it.
+for tenant in team-payments team-orders; do
+  kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.conditionStatus.ready}'=true \
+    namespacedimagevalidatingpolicy.policies.kyverno.io/aegis-signed-images --timeout=120s
+done
 # Wait for each tenant's custom-resource quota accounting before admission.
 for tenant in team-payments team-orders; do
   kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.used.count/platformapplications\.platform\.aegishq\.dev}' resourcequota/tenant-budget --timeout=360s

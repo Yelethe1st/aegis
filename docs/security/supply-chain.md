@@ -79,8 +79,9 @@ CI reads the Go toolchain from go.mod (1.27.3). The obsolete negative fixture is
 from dependency-update automation; upgrading it would defeat its purpose.
 
 All GitHub Actions are pinned to commit SHAs. Checkout does not persist credentials,
-and workflow permissions default to `contents: read`; only `release-controller`
-adds `packages`, `id-token`, `attestations` and `artifact-metadata` write. Integration depends on both
+and workflow permissions default to `contents: read` (`{}` in the release
+workflows). Only the publishing jobs (`release-controller` and `tenant-release`)
+get `packages`, `id-token`, `attestations` and `artifact-metadata` write. Integration depends on both
 verification and the security job passing. JSON reports are uploaded even when a
 gate fails, with 14-day retention; image archives and raw secrets are not uploaded.
 Dependabot configuration covers Actions, Go dependencies and normal Dockerfiles.
@@ -127,11 +128,37 @@ gh attestation verify "oci://$IMAGE" --repo Yelethe1st/aegis \
 
 For a tag release, the identity ends in `@refs/tags/<tag>`.
 
+## Tenant releases
+
+Teams release through the reusable workflow
+`.github/workflows/tenant-release.yaml`, which runs the same steps as the
+controller release (gate, publish the scanned image, sign, attest, verify).
+Each team has a caller workflow: `payments-release.yaml` and
+`orders-release.yaml`. They run on pushes to `main` that touch the app or the
+release tooling, or by manual dispatch, and publish
+`ghcr.io/yelethe1st/aegis-<team>-<app>`. The signature identity is the
+reusable workflow (SAN) plus the caller's workflow name, which each tenant's
+admission policy requires ([ADR 0009](../adr/0009-tenant-signing-identity.md)):
+
+```sh
+IMAGE=ghcr.io/yelethe1st/aegis-payments-hello@sha256:<digest>
+cosign verify "$IMAGE" \
+  --certificate-identity https://github.com/Yelethe1st/aegis/.github/workflows/tenant-release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-name payments-release \
+  --certificate-github-workflow-repository Yelethe1st/aegis \
+  --certificate-github-workflow-ref refs/heads/main
+```
+
+`unsigned-fixture.yaml` (manual dispatch only) publishes a gated, unsigned
+negative-control image for the e2e suite. Its job has no `id-token`
+permission, so it cannot sign.
+
 Limits: the image is linux/amd64 only (the runner's architecture, which is
 what the gate scans). A multi-platform release would need each platform gated.
 GitHub artifact attestations need a public repository on the Free plan. The Kind
 lab still runs a locally built `aegis-controller:dev`. Tenant signing and signed
-admission are the next milestone (2b).
+admission are described under [tenant releases](#tenant-releases).
 
 Official references:
 

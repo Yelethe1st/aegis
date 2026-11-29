@@ -72,3 +72,49 @@ metadata: {name: developer, namespace: team-payments}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: developer}
 subjects:
   - {kind: ServiceAccount, name: developer, namespace: team-payments}
+---
+# Signed admission: images from the project registry must carry a keyless
+# Cosign signature from the tenant paved road (tenant-release.yaml on main),
+# called by this team's own release workflow. Another team's image, the
+# platform's own images and unsigned images are denied. Registry and digest
+# rules stay in config/policies. See ADR 0009.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedImageValidatingPolicy
+metadata:
+  name: aegis-signed-images
+  namespace: team-payments
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 20
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  # aegis.local/ lab images are outside this registry, so they are skipped.
+  matchImageReferences:
+    - glob: 'ghcr.io/yelethe1st/*'
+  validationConfigurations:
+    mutateDigest: false # images are already digest-pinned; never rewrite Pods
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - subject: https://github.com/Yelethe1st/aegis/.github/workflows/tenant-release.yaml@refs/heads/main
+              issuer: https://token.actions.githubusercontent.com
+          additionalExtensions:
+            githubWorkflowName: payments-release
+            githubWorkflowRepository: Yelethe1st/aegis
+            githubWorkflowRef: refs/heads/main
+  validations:
+    # required: true also rejects any matched image (init or ephemeral
+    # containers included) that no validation verified.
+    - expression: >-
+        images.containers.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+      message: images must be signed by the team-payments release workflow (tenant-release.yaml via payments-release on main)

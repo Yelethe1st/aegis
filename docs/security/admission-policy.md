@@ -36,6 +36,36 @@ Images under `aegis.local/` exist only in the Kind lab. They are built by
 serve them. Unqualified names such as `hello:dev` are rejected, because
 Kubernetes resolves them to Docker Hub.
 
+## Signed images per team
+
+Each tenant namespace also has a `NamespacedImageValidatingPolicy`,
+`aegis-signed-images`, defined in [config/tenants](../../config/tenants).
+Every Pod image under `ghcr.io/yelethe1st/` needs a keyless Cosign signature
+from the tenant release workflow (`tenant-release.yaml` on `main`), called by
+that team's own workflow (`payments-release` or `orders-release`). The design,
+and why a workflow name stands in for a per-team repository, is in
+[ADR 0009](../adr/0009-tenant-signing-identity.md).
+
+| In `team-payments` | Result |
+| --- | --- |
+| `ghcr.io/yelethe1st/aegis-payments-hello@sha256:…` released by `payments-release` | admitted |
+| `ghcr.io/yelethe1st/aegis-orders-hello@sha256:…` released by `orders-release` | denied |
+| `ghcr.io/yelethe1st/aegis-controller@sha256:…` signed by the platform's `ci.yaml` | denied |
+| `ghcr.io/yelethe1st/aegis-unsigned-fixture@sha256:…` | denied |
+
+```text
+images must be signed by the team-payments release workflow (tenant-release.yaml via payments-release on main)
+```
+
+To release, a team pushes to `main` (or dispatches its workflow). The job
+summary prints the signed digest, and that digest goes in the team's
+`PlatformApplication`. Verify an image yourself with the `cosign verify`
+command in the [supply-chain guide](supply-chain.md#tenant-releases).
+
+This policy checks Pods (and, through Kyverno's autogen, Pod templates). A
+`PlatformApplication` naming another team's image is admitted, but its
+workload is not, so the application never becomes Ready.
+
 ## In the GitOps flow
 
 A commit with a denied image does not reach the cluster. Argo CD's sync for
@@ -55,7 +85,8 @@ let a release through.
 ```sh
 make test-policies     # Kyverno CLI cases (no cluster): config/policies/tests
 make local-up          # installs Kyverno v1.20.0 and the policies
-make test-isolation    # denials in both tenants, for developers and administrators
+make test-isolation    # denials in both tenants, for developers and administrators,
+                       # and signed admission against real GHCR releases
 make gitops-up && make test-gitops   # denied commit fails the Argo CD sync
 ```
 

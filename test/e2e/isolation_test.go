@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -274,10 +276,51 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			}
 		})
 	}
+
+	// Signed admission (config/tenants, ADR 0009). The images are real GHCR
+	// releases listed in testdata/signed-images.json; Kyverno fetches their
+	// signatures from GHCR and checks them against public Sigstore.
+	for i, ns := range Tenants {
+		other := Tenants[1-i]
+		It("admits only images its own team's release workflow signed in "+ns, func() {
+			var images map[string]string
+			Expect(jsonUnmarshal(readTestdata("signed-images.json"), &images)).To(Succeed())
+			signedPod := func(name, image string) map[string]any {
+				pod := probePod(name, ns, "10m")
+				c := pod["spec"].(map[string]any)["containers"].([]map[string]any)[0]
+				c["image"], c["imagePullPolicy"] = image, "IfNotPresent"
+				return pod
+			}
+			message := "images must be signed by the " + ns + " release workflow"
+			By("admitting the image this team's release workflow signed")
+			create(signedPod(run+"-own", images[ns]), "", "")
+			By("denying the other team's signed image")
+			create(signedPod(run+"-other", images[other]), "", message)
+			By("denying the platform controller image, signed by a different workflow")
+			create(signedPod(run+"-platform", images["platform"]), "", message)
+			By("denying an unsigned image from the approved registry")
+			create(signedPod(run+"-unsigned", images["unsigned"]), "", message)
+			By("keeping the policy out of the tenant developer's reach")
+			for _, verb := range []string{"update", "patch", "delete"} {
+				res := tryKubectl("auth", "can-i", verb, "namespacedimagevalidatingpolicies.policies.kyverno.io/aegis-signed-images", "-n", ns, "--as", developer(ns))
+				Expect(strings.TrimSpace(res.Stdout)).To(Equal("no"), "developer can %s the signed-image policy", verb)
+			}
+		})
+	}
 })
 
 func randomSuffix() string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// readTestdata returns a file from test/e2e/testdata.
+func readTestdata(name string) string {
+	GinkgoHelper()
+	root, err := utils.ProjectDir()
+	Expect(err).NotTo(HaveOccurred())
+	data, err := os.ReadFile(filepath.Join(root, "test", "e2e", "testdata", name))
+	Expect(err).NotTo(HaveOccurred())
+	return string(data)
 }
