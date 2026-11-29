@@ -15,7 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 )
 
 func event(kind, name, reason string, at int64) corev1.Event {
@@ -121,7 +121,7 @@ func TestStatusDiagnoseRequests(t *testing.T) {
 		requests = append(requests, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/apis/platform.aegis.dev/v1alpha1/namespaces/team-payments/platformapplications/hello":
+		case "/apis/platform.aegishq.dev/v1alpha1/namespaces/team-payments/platformapplications/hello":
 			_ = json.NewEncoder(w).Encode(readyApplication())
 		case "/api/v1/namespaces/team-payments/pods":
 			_ = json.NewEncoder(w).Encode(corev1.PodList{Items: []corev1.Pod{{
@@ -145,7 +145,7 @@ func TestStatusDiagnoseRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"GET /apis/platform.aegis.dev/v1alpha1/namespaces/team-payments/platformapplications/hello?timeout=10s",
+		"GET /apis/platform.aegishq.dev/v1alpha1/namespaces/team-payments/platformapplications/hello?timeout=10s",
 		"GET /api/v1/namespaces/team-payments/pods?labelSelector=" + strings.ReplaceAll(platform.ApplicationLabel, "/", "%2F") + "%3Dhello",
 		"GET /api/v1/namespaces/team-payments/events?",
 	}

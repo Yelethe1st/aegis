@@ -7,7 +7,7 @@ data:
   timeout.reconciliation: 30s
   timeout.reconciliation.jitter: 0s
   resource.inclusions: |
-    - apiGroups: [platform.aegis.dev]
+    - apiGroups: [platform.aegishq.dev]
       kinds: [PlatformApplication]
       clusters: ['*']
 ---
@@ -18,7 +18,7 @@ kind: ClusterRole
 metadata:
   name: argocd-application-controller
 rules:
-  - apiGroups: [platform.aegis.dev]
+  - apiGroups: [platform.aegishq.dev]
     resources: [platformapplications]
     verbs: [get, list, watch]
   - apiGroups: ['']

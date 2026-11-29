@@ -7,7 +7,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 )
 
 func newRenderCommand() *cobra.Command {

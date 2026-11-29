@@ -108,7 +108,7 @@ The intended contract grows beyond today's fields. This example is
 illustrative; `exposure`, `autoscaling` and `rollout` are not implemented:
 
 ```yaml
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: payment-service

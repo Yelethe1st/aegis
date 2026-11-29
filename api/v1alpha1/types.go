@@ -1,6 +1,6 @@
 // Package v1alpha1 defines Aegis's namespaced application contract.
 // +kubebuilder:object:generate=true
-// +groupName=platform.aegis.dev
+// +groupName=platform.aegishq.dev
 package v1alpha1
 
 import (
@@ -10,7 +10,13 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-var GroupVersion = schema.GroupVersion{Group: "platform.aegis.dev", Version: "v1alpha1"}
+// GroupName is the API group. It also prefixes Aegis's labels and finalizer.
+// The +groupName marker above and the +kubebuilder:rbac markers in
+// internal/controller must repeat it literally: controller-gen markers cannot
+// reference Go constants. TestGroupNameMarkers keeps them in step.
+const GroupName = "platform.aegishq.dev"
+
+var GroupVersion = schema.GroupVersion{Group: GroupName, Version: "v1alpha1"}
 var SchemeBuilder = runtime.NewSchemeBuilder(func(s *runtime.Scheme) error {
 	s.AddKnownTypes(GroupVersion, &PlatformApplication{}, &PlatformApplicationList{})
 	metav1.AddToGroupVersion(s, GroupVersion)

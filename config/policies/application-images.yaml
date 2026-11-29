@@ -20,9 +20,9 @@ spec:
   matchConstraints:
     namespaceSelector:
       matchExpressions:
-        - {key: platform.aegis.dev/tenant, operator: Exists}
+        - {key: platform.aegishq.dev/tenant, operator: Exists}
     resourceRules:
-      - apiGroups: [platform.aegis.dev]
+      - apiGroups: [platform.aegishq.dev]
         apiVersions: [v1alpha1]
         operations: [CREATE, UPDATE]
         resources: [platformapplications]

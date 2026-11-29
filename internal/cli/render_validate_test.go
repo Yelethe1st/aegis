@@ -40,7 +40,7 @@ func TestRejectInvalidRender(t *testing.T) {
 }
 
 func TestRejectsUnknownFieldsAndMultipleDocuments(t *testing.T) {
-	const valid = "apiVersion: platform.aegis.dev/v1alpha1\nkind: PlatformApplication\nmetadata:\n  name: hello\n  namespace: team\nspec:\n  image: example:v1\n"
+	const valid = "apiVersion: platform.aegishq.dev/v1alpha1\nkind: PlatformApplication\nmetadata:\n  name: hello\n  namespace: team\nspec:\n  image: example:v1\n"
 	for _, content := range []string{valid + "  rollout: Canary\n", valid + "---\n" + valid} {
 		p := filepath.Join(t.TempDir(), "app.yaml")
 		if err := os.WriteFile(p, []byte(content), 0600); err != nil {

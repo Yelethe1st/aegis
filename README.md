@@ -120,7 +120,7 @@ kubeconfig; never run two non-electing writers against the same applications.
 
 ## Contract and limitations
 
-- API: `platform.aegis.dev/v1alpha1`, namespaced `PlatformApplication` (`papp`).
+- API: `platform.aegishq.dev/v1alpha1`, namespaced `PlatformApplication` (`papp`).
   Fields: `image`, `port` (default 8080), `replicas` (default 1, range 0–100), and
   CPU/memory `resources`. Defaults: requests 100m/64Mi, limits 500m/128Mi.
 - Generated workloads use native rolling updates and TCP probes. A Ready condition

@@ -1,4 +1,4 @@
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: Deployment
 metadata:
   name: hello

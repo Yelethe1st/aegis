@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"aegis.dev/aegis/internal/cli"
+	"github.com/Yelethe1st/aegis/internal/cli"
 )
 
 func main() {

@@ -1,9 +1,9 @@
 package main
 
 import (
-	platform "aegis.dev/aegis/api/v1alpha1"
-	"aegis.dev/aegis/internal/controller"
 	"flag"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
+	"github.com/Yelethe1st/aegis/internal/controller"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"os"
@@ -26,7 +26,7 @@ func main() {
 	scheme := runtime.NewScheme()
 	must(clientgoscheme.AddToScheme(scheme))
 	must(platform.AddToScheme(scheme))
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: metrics}, HealthProbeBindAddress: probes, LeaderElection: leader, LeaderElectionID: "aegis.platform.aegis.dev"})
+	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: metrics}, HealthProbeBindAddress: probes, LeaderElection: leader, LeaderElectionID: "aegis." + platform.GroupName})
 	must(err)
 	must((&controller.ApplicationReconciler{
 		Client:   mgr.GetClient(),

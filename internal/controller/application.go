@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,9 +29,9 @@ type ApplicationReconciler struct {
 	Recorder events.EventRecorder
 }
 
-// +kubebuilder:rbac:groups=platform.aegis.dev,resources=platformapplications,verbs=get;list;watch;update;patch
-// +kubebuilder:rbac:groups=platform.aegis.dev,resources=platformapplications/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=platform.aegis.dev,resources=platformapplications/finalizers,verbs=update
+// +kubebuilder:rbac:groups=platform.aegishq.dev,resources=platformapplications,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=platform.aegishq.dev,resources=platformapplications/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=platform.aegishq.dev,resources=platformapplications/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;update;patch

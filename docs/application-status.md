@@ -22,7 +22,7 @@ goes through a transport that refuses any method other than GET, HEAD and OPTION
 `--diagnose` adds two namespaced LIST requests, both covered by the tenant
 developer Role:
 
-- Pods with the label `platform.aegis.dev/application=<name>`. Each line shows
+- Pods with the label `platform.aegishq.dev/application=<name>`. Each line shows
   phase, readiness, restarts, and the first waiting or terminated container
   reason with its message (`ImagePullBackOff`, `CrashLoopBackOff`, `OOMKilled`).
   A container that restarted and is not yet ready shows its last termination,

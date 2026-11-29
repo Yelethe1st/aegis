@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"

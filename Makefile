@@ -49,7 +49,7 @@ test-e2e: test-lifecycle test-isolation gitops-up test-gitops
 
 build:
 	go build -o bin/aegis-controller ./cmd/controller
-	go build -ldflags "-X aegis.dev/aegis/internal/cli.version=$(VERSION)" -o bin/aegisctl ./cmd/aegisctl
+	go build -ldflags "-X github.com/Yelethe1st/aegis/internal/cli.version=$(VERSION)" -o bin/aegisctl ./cmd/aegisctl
 
 # Regenerate the committed CRD JSON schemas, then schema-check every manifest
 # the repo ships or renders, built-in kinds included.

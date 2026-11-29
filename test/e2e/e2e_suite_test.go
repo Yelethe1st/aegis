@@ -19,7 +19,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"aegis.dev/aegis/test/utils"
+	"github.com/Yelethe1st/aegis/test/utils"
 )
 
 // Tenants are the two sample tenants created by make local-up.

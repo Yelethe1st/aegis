@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -15,9 +15,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-// Finalizer blocks deletion of a PlatformApplication until its owned
-// resources are gone.
-const Finalizer = "platform.aegis.dev/cleanup"
+// Finalizer is the API's cleanup finalizer, re-exported for the reconciler.
+const Finalizer = platform.CleanupFinalizer
 
 func (r *ApplicationReconciler) ensureFinalizer(ctx context.Context, app *platform.PlatformApplication) error {
 	if controllerutil.ContainsFinalizer(app, Finalizer) {

@@ -12,7 +12,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"aegis.dev/aegis/test/utils"
+	"github.com/Yelethe1st/aegis/test/utils"
 )
 
 // Destructive only to uniquely labelled fixtures in the disposable lab. Runs
@@ -29,7 +29,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 	}
 	applicationWithImage := func(name, ns, image string) map[string]any {
 		return map[string]any{
-			"apiVersion": "platform.aegis.dev/v1alpha1", "kind": "PlatformApplication",
+			"apiVersion": "platform.aegishq.dev/v1alpha1", "kind": "PlatformApplication",
 			"metadata": meta(name, ns), "spec": map[string]any{"image": image, "replicas": 0},
 		}
 	}
@@ -60,12 +60,12 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 		var selector map[string]any
 		var rule map[string]any
 		if direction == "Egress" {
-			peer["podSelector"] = map[string]any{"matchLabels": map[string]string{"platform.aegis.dev/application": "hello"}}
+			peer["podSelector"] = map[string]any{"matchLabels": map[string]string{"platform.aegishq.dev/application": "hello"}}
 			selector = map[string]any{"matchLabels": map[string]string{"aegis-test-run": run}}
 			rule = map[string]any{"to": []any{peer}, "ports": ports}
 		} else {
 			peer["podSelector"] = map[string]any{"matchLabels": map[string]string{"aegis-test-run": run}}
-			selector = map[string]any{"matchLabels": map[string]string{"platform.aegis.dev/application": "hello"}}
+			selector = map[string]any{"matchLabels": map[string]string{"platform.aegishq.dev/application": "hello"}}
 			rule = map[string]any{"from": []any{peer}, "ports": ports}
 		}
 		return map[string]any{"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": meta(name, ns),
@@ -146,7 +146,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			Expect(strings.Fields(kubectl("-n", ns, "get", "networkpolicy", "-o", "jsonpath={.items[*].metadata.name}"))).
 				To(Equal([]string{"tenant-isolation"}), "%s has unexpected policies; use a fresh lab", ns)
 			kubectl("-n", ns, "wait", "--for=condition=Ready", "papp/hello", "--timeout=90s")
-			kubectl("-n", ns, "wait", `--for=jsonpath={.status.used.count/platformapplications\.platform\.aegis\.dev}`, "quota/tenant-budget", "--timeout=90s")
+			kubectl("-n", ns, "wait", `--for=jsonpath={.status.used.count/platformapplications\.platform\.aegishq\.dev}`, "quota/tenant-budget", "--timeout=90s")
 			create(probePod(run, ns, "50m"), "", "")
 			kubectl("-n", ns, "wait", "--for=condition=Ready", "pod/"+run, "--timeout=90s")
 		}
@@ -166,7 +166,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 					} `json:"status"`
 				} `json:"items"`
 			}
-			out := kubectl("-n", ns, "get", "pods", "-l", "platform.aegis.dev/application=hello", "-o", "json")
+			out := kubectl("-n", ns, "get", "pods", "-l", "platform.aegishq.dev/application=hello", "-o", "json")
 			Expect(jsonUnmarshal(out, &pods)).To(Succeed())
 			var serverNode, serverIP string
 			for _, p := range pods.Items {

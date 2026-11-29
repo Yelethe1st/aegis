@@ -23,7 +23,7 @@
         "clusterResourceWhitelist": [],
         "namespaceResourceWhitelist": [
           {
-            "group": "platform.aegis.dev",
+            "group": "platform.aegishq.dev",
             "kind": "PlatformApplication"
           }
         ]
@@ -50,7 +50,7 @@
         "clusterResourceWhitelist": [],
         "namespaceResourceWhitelist": [
           {
-            "group": "platform.aegis.dev",
+            "group": "platform.aegishq.dev",
             "kind": "PlatformApplication"
           }
         ]

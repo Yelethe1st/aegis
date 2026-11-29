@@ -27,4 +27,12 @@ const (
 // ApplicationLabel is set to the application's name on the Deployment and its
 // Pods, and selects them for the Service; `aegisctl status --diagnose` uses it
 // to find the Pods.
-const ApplicationLabel = "platform.aegis.dev/application"
+const ApplicationLabel = GroupName + "/application"
+
+// TenantLabel marks a namespace as an Aegis tenant; its value is the team.
+// The admission policies in config/policies select namespaces by it.
+const TenantLabel = GroupName + "/tenant"
+
+// CleanupFinalizer blocks deletion of a PlatformApplication until its owned
+// resources are gone.
+const CleanupFinalizer = GroupName + "/cleanup"

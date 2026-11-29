@@ -29,7 +29,7 @@ Three standard options exist:
    Argo CD are installed. Kyverno documents this manifest for non-production
    clusters and its Helm chart for production; a shared cluster uses the chart.
 2. **Two CEL `ValidatingPolicy` resources** in `config/policies`, scoped to
-   namespaces labelled `platform.aegis.dev/tenant`, with `Deny` and
+   namespaces labelled `platform.aegishq.dev/tenant`, with `Deny` and
    `failurePolicy: Fail`:
    - `aegis-application-images` checks `PlatformApplication.spec.image`, so a
      developer or Argo CD sync is rejected before the controller acts on it.

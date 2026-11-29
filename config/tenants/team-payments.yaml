@@ -3,7 +3,7 @@ kind: Namespace
 metadata:
   name: team-payments
   labels:
-    platform.aegis.dev/tenant: team-payments
+    platform.aegishq.dev/tenant: team-payments
     pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: v1
@@ -17,7 +17,7 @@ spec:
     limits.memory: 4Gi
     pods: '20'
     services: '10'
-    count/platformapplications.platform.aegis.dev: '10'
+    count/platformapplications.platform.aegishq.dev: '10'
 ---
 apiVersion: v1
 kind: LimitRange
@@ -56,7 +56,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: {name: developer, namespace: team-payments}
 rules:
-  - apiGroups: [platform.aegis.dev]
+  - apiGroups: [platform.aegishq.dev]
     resources: [platformapplications]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [apps]

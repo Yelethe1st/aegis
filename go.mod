@@ -1,4 +1,4 @@
-module aegis.dev/aegis
+module github.com/Yelethe1st/aegis
 
 go 1.26.0
 

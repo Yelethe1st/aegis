@@ -1,4 +1,4 @@
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: lab-image
@@ -6,7 +6,7 @@ metadata:
 spec:
   image: aegis.local/hello:dev
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: ghcr-digest
@@ -14,7 +14,7 @@ metadata:
 spec:
   image: ghcr.io/yelethe1st/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: ghcr-tag-and-digest
@@ -22,7 +22,7 @@ metadata:
 spec:
   image: ghcr.io/yelethe1st/hello:v1@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: ghcr-tag-only
@@ -30,7 +30,7 @@ metadata:
 spec:
   image: ghcr.io/yelethe1st/hello:v1
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: other-registry
@@ -38,7 +38,7 @@ metadata:
 spec:
   image: docker.io/library/nginx@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: docker-hub-tag
@@ -46,7 +46,7 @@ metadata:
 spec:
   image: nginx:1.27
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: unqualified-lab-name
@@ -54,7 +54,7 @@ metadata:
 spec:
   image: aegis-hello:dev
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: other-ghcr-owner
@@ -62,7 +62,7 @@ metadata:
 spec:
   image: ghcr.io/someone-else/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: lookalike-ghcr-owner
@@ -70,7 +70,7 @@ metadata:
 spec:
   image: ghcr.io/yelethe1st-evil/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: lookalike-lab-registry
@@ -78,7 +78,7 @@ metadata:
 spec:
   image: aegis.local.attacker.example/hello:dev
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: invalid-reference
@@ -86,7 +86,7 @@ metadata:
 spec:
   image: Not A Valid::Image
 ---
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: outside-tenants

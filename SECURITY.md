@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Aegis is pre-1.0 (`platform.aegis.dev/v1alpha1`). Only the latest commit on
+Aegis is pre-1.0 (`platform.aegishq.dev/v1alpha1`). Only the latest commit on
 `main` receives security fixes. There are no release branches yet.
 
 ## Reporting a vulnerability

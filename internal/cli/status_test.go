@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -62,7 +62,7 @@ func TestStatusHTTP(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
-				if r.Method != "GET" || r.URL.Path != "/apis/platform.aegis.dev/v1alpha1/namespaces/team-payments/platformapplications/hello" {
+				if r.Method != "GET" || r.URL.Path != "/apis/platform.aegishq.dev/v1alpha1/namespaces/team-payments/platformapplications/hello" {
 					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 				}
 				w.Header().Set("Content-Type", "application/json")

@@ -9,7 +9,7 @@ import (
 // already passed layer 1, so through the command it only fails if the Go types
 // and the generated CRD drift apart. These cases show it would catch that.
 func TestValidateSchemaLayer(t *testing.T) {
-	const head = "apiVersion: platform.aegis.dev/v1alpha1\nkind: PlatformApplication\nmetadata:\n  name: hello\n  namespace: team\n"
+	const head = "apiVersion: platform.aegishq.dev/v1alpha1\nkind: PlatformApplication\nmetadata:\n  name: hello\n  namespace: team\n"
 	for _, tc := range []struct {
 		name, doc, wantErr string
 	}{
@@ -19,7 +19,7 @@ func TestValidateSchemaLayer(t *testing.T) {
 		{"wrong type", head + "spec:\n  image: example:v1\n  port: \"8080\"\n", "port"},
 		{"out of range", head + "spec:\n  image: example:v1\n  replicas: 101\n", "replicas"},
 		{"missing image", head + "spec:\n  port: 8080\n", "image"},
-		{"no schema for kind", "apiVersion: platform.aegis.dev/v1alpha1\nkind: Other\nmetadata:\n  name: x\n", "schema"},
+		{"no schema for kind", "apiVersion: platform.aegishq.dev/v1alpha1\nkind: Other\nmetadata:\n  name: x\n", "schema"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := validateSchema("test.yaml", []byte(tc.doc))

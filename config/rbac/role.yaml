@@ -37,7 +37,7 @@ rules:
   - patch
   - update
 - apiGroups:
-  - platform.aegis.dev
+  - platform.aegishq.dev
   resources:
   - platformapplications
   verbs:
@@ -47,13 +47,13 @@ rules:
   - update
   - watch
 - apiGroups:
-  - platform.aegis.dev
+  - platform.aegishq.dev
   resources:
   - platformapplications/finalizers
   verbs:
   - update
 - apiGroups:
-  - platform.aegis.dev
+  - platform.aegishq.dev
   resources:
   - platformapplications/status
   verbs:

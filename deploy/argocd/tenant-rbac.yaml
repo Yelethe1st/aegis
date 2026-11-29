@@ -2,7 +2,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: {name: aegis-gitops, namespace: team-payments}
 rules:
-  - apiGroups: [platform.aegis.dev]
+  - apiGroups: [platform.aegishq.dev]
     resources: [platformapplications]
     verbs: [get, list, watch, create, update, patch, delete]
 ---
@@ -17,7 +17,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: {name: aegis-gitops, namespace: team-orders}
 rules:
-  - apiGroups: [platform.aegis.dev]
+  - apiGroups: [platform.aegishq.dev]
     resources: [platformapplications]
     verbs: [get, list, watch, create, update, patch, delete]
 ---

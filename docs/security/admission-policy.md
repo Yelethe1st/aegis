@@ -5,7 +5,7 @@ alternatives are in [ADR 0008](../adr/0008-admission-policy.md).
 
 ## Enforced rule
 
-In every namespace labelled `platform.aegis.dev/tenant`, an image must be one of:
+In every namespace labelled `platform.aegishq.dev/tenant`, an image must be one of:
 
 | Allowed | Example |
 | --- | --- |

@@ -16,8 +16,8 @@ import (
 	k8syaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
-	"aegis.dev/aegis/config/schemas"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
+	"github.com/Yelethe1st/aegis/config/schemas"
 )
 
 func newValidateCommand() *cobra.Command {

@@ -14,7 +14,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"aegis.dev/aegis/test/utils"
+	"github.com/Yelethe1st/aegis/test/utils"
 )
 
 // Drives the local Git fixture from make gitops-up. Every change is a new

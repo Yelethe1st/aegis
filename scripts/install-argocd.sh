@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 k() { kubectl --context kind-aegis "$@"; }
-k get crd platformapplications.platform.aegis.dev >/dev/null
+k get crd platformapplications.platform.aegishq.dev >/dev/null
 k create namespace argocd --dry-run=client -o yaml | k apply -f -
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -22,7 +22,7 @@ configMapGenerator:
   - name: argocd-cm
     behavior: merge
     files:
-      - resource.customizations.health.platform.aegis.dev_PlatformApplication=health.lua
+      - resource.customizations.health.platform.aegishq.dev_PlatformApplication=health.lua
 YAML
 k apply --server-side --field-manager=aegis-argocd-bootstrap -k "$work"
 # Poll rather than `kubectl wait --for=condition`: some kubectl versions error,

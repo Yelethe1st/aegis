@@ -5,9 +5,9 @@ metadata:
 # Namespace labels the policies' namespaceSelector sees (config/tenants).
 namespaceSelector:
   - name: team-payments
-    labels: {platform.aegis.dev/tenant: team-payments}
+    labels: {platform.aegishq.dev/tenant: team-payments}
   - name: team-orders
-    labels: {platform.aegis.dev/tenant: team-orders}
+    labels: {platform.aegishq.dev/tenant: team-orders}
   - name: default
     labels: {}
   - name: kube-system

@@ -15,7 +15,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 )
 
 // The envtest suite runs the reconciler against a real kube-apiserver and
@@ -48,7 +48,7 @@ var _ = BeforeSuite(func() {
 
 	By("bootstrapping test environment")
 	testEnv = &envtest.Environment{
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "platform.aegis.dev_platformapplications.yaml")},
+		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "platform.aegishq.dev_platformapplications.yaml")},
 		ErrorIfCRDPathMissing: true,
 	}
 	// Lets IDEs run the suite without KUBEBUILDER_ASSETS once

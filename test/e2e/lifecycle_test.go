@@ -12,14 +12,14 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"aegis.dev/aegis/test/utils"
+	"github.com/Yelethe1st/aegis/test/utils"
 )
 
 // Mutates only the disposable sample application in team-payments, so it must
 // run before Argo CD adopts the samples (make gitops-up).
 var _ = Describe("Application lifecycle", Ordered, Label("lifecycle"), func() {
 	const ns, app = "team-payments", "hello"
-	appLabel := "platform.aegis.dev/application=" + app
+	appLabel := "platform.aegishq.dev/application=" + app
 
 	BeforeAll(func() {
 		res := tryKubectl("-n", "argocd", "get", "application", "aegis-payments-dev")

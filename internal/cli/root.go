@@ -8,13 +8,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	platform "aegis.dev/aegis/api/v1alpha1"
+	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // version is set at build time:
 //
-//	go build -ldflags "-X aegis.dev/aegis/internal/cli.version=v1.2.3" ./cmd/aegisctl
+//	go build -ldflags "-X github.com/Yelethe1st/aegis/internal/cli.version=v1.2.3" ./cmd/aegisctl
 var version = "dev"
 
 // NewRootCommand returns the aegisctl command tree.

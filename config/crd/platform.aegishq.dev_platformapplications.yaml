@@ -4,9 +4,9 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-  name: platformapplications.platform.aegis.dev
+  name: platformapplications.platform.aegishq.dev
 spec:
-  group: platform.aegis.dev
+  group: platform.aegishq.dev
   names:
     kind: PlatformApplication
     listKind: PlatformApplicationList

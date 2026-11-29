@@ -21,7 +21,7 @@ kind load docker-image --name aegis aegis-controller:dev aegis.local/hello:dev
 ./scripts/install-kyverno.sh
 kubectl --context kind-aegis apply -k config/default
 # Poll: some kubectl versions error while a new CRD has no status.conditions yet.
-crd=crd/platformapplications.platform.aegis.dev
+crd=crd/platformapplications.platform.aegishq.dev
 for _ in $(seq 60); do
   [ "$(kubectl --context kind-aegis get "$crd" -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ] && break
   sleep 1
@@ -32,7 +32,7 @@ kubectl --context kind-aegis rollout status deployment/aegis-controller -n aegis
 kubectl --context kind-aegis apply -f config/tenants
 # Wait for each tenant's custom-resource quota accounting before admission.
 for tenant in team-payments team-orders; do
-  kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.used.count/platformapplications\.platform\.aegis\.dev}' resourcequota/tenant-budget --timeout=360s
+  kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.used.count/platformapplications\.platform\.aegishq\.dev}' resourcequota/tenant-budget --timeout=360s
 done
 # Once Argo owns an application, Git is the only desired-state writer.
 for tenant in payments orders; do

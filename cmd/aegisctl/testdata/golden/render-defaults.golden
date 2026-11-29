@@ -1,6 +1,6 @@
 exit: 0
 --- stdout
-apiVersion: platform.aegis.dev/v1alpha1
+apiVersion: platform.aegishq.dev/v1alpha1
 kind: PlatformApplication
 metadata:
   name: payments

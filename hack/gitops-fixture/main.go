@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"aegis.dev/aegis/test/utils"
+	"github.com/Yelethe1st/aegis/test/utils"
 )
 
 func main() {

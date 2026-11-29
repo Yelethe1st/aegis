@@ -64,7 +64,7 @@ func TestTransportRefusesWrites(t *testing.T) {
 	defer server.Close()
 	client := &http.Client{Transport: readOnly(http.DefaultTransport)}
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		req, err := http.NewRequest(method, server.URL+"/apis/platform.aegis.dev/v1alpha1/namespaces/team/platformapplications/x", nil)
+		req, err := http.NewRequest(method, server.URL+"/apis/platform.aegishq.dev/v1alpha1/namespaces/team/platformapplications/x", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
