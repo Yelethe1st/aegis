@@ -2,8 +2,8 @@
 
 The delivery checks scan the final controller and hello images, emit CycloneDX
 SBOMs, and reject detected secrets in the working source tree. They run locally
-and in the GitHub Actions `security` job. They do not publish images or configure
-repository branch protection.
+and in the GitHub Actions `security` job. The `release-controller` job reuses the
+image gate before publishing; see [signed controller release](#signed-controller-release).
 
 ## Run locally
 
@@ -79,7 +79,8 @@ CI reads the Go toolchain from go.mod (1.27.3). The obsolete negative fixture is
 from dependency-update automation; upgrading it would defeat its purpose.
 
 All GitHub Actions are pinned to commit SHAs. Checkout does not persist credentials,
-and workflow permissions remain `contents: read`. Integration depends on both
+and workflow permissions default to `contents: read`; only `release-controller`
+adds `packages`, `id-token`, `attestations` and `artifact-metadata` write. Integration depends on both
 verification and the security job passing. JSON reports are uploaded even when a
 gate fails, with 14-day retention; image archives and raw secrets are not uploaded.
 Dependabot configuration covers Actions, Go dependencies and normal Dockerfiles.
@@ -91,17 +92,52 @@ The architecture actually built on the runner is scanned: local validation uses
 arm64; GitHub's Ubuntu job builds amd64. Neither substitutes for scanning every
 platform in a future multi-platform release.
 
-## Remaining delivery milestones
+## Signed controller release
 
-ECR/OIDC publishing, Cosign/provenance, signed admission and environment promotion
-are not configured. Admission already requires digest-pinned images from the
-project registry in tenant namespaces; see [tenant admission policy](admission-policy.md).
-The security job needs no publishing credentials. Add publishing only after the
-registry, repository and identity configuration are concrete, and publish the
-exact tested image rather than rebuilding after the gate.
+On a push to `main` or a `v*` tag, after `verify`, `security` and `integration`
+pass, the `release-controller` job publishes the controller image to
+`ghcr.io/yelethe1st/aegis-controller`. Pull requests never publish and never
+get registry, OIDC or attestation permissions.
+
+1. `scripts/release/publish-image.sh` builds a single-platform image (no
+   BuildKit attestation index), runs the same Trivy gate on it, and pushes that
+   image under `sha-<12-char commit>` and `main` (or the tag name). It then reads
+   the manifest back from the registry by digest and fails unless its config
+   digest is the one the gate scanned. Every tag must resolve to that digest.
+2. `cosign sign` signs the digest keylessly on the public Sigstore instance
+   (Fulcio certificate from the job's GitHub OIDC token, Rekor log entry). No
+   key material exists to store or rotate.
+3. `actions/attest` attaches a SLSA v1 build-provenance attestation and an SBOM
+   attestation of the gate's CycloneDX file, both pushed to the registry.
+4. The job verifies all three as a consumer would, bound to this repository and
+   `ci.yaml`, and fails the release otherwise.
+
+Tags are conveniences; deploy and admit by digest. To verify a release:
+
+```sh
+IMAGE=ghcr.io/yelethe1st/aegis-controller@sha256:<digest>
+cosign verify "$IMAGE" \
+  --certificate-identity https://github.com/Yelethe1st/aegis/.github/workflows/ci.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "oci://$IMAGE" --repo Yelethe1st/aegis \
+  --predicate-type https://slsa.dev/provenance/v1
+gh attestation verify "oci://$IMAGE" --repo Yelethe1st/aegis \
+  --predicate-type https://cyclonedx.org/bom
+```
+
+For a tag release, the identity ends in `@refs/tags/<tag>`.
+
+Limits: the image is linux/amd64 only (the runner's architecture, which is
+what the gate scans). A multi-platform release would need each platform gated.
+GitHub artifact attestations need a public repository on the Free plan. The Kind
+lab still runs a locally built `aegis-controller:dev`. Tenant signing and signed
+admission are the next milestone (2b).
 
 Official references:
 
 - [Trivy reporting](https://trivy.dev/docs/latest/configuration/reporting/)
 - [Trivy 0.76.2 release](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2)
+- [Sigstore cosign: signing containers](https://docs.sigstore.dev/cosign/signing/signing_with_containers/)
+- [GitHub: using artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds)
+- [SLSA provenance v1](https://slsa.dev/spec/v1.0/provenance)
 - [Go release history and support policy](https://go.dev/doc/devel/release)

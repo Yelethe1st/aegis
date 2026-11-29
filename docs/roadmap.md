@@ -9,8 +9,8 @@ do not establish production readiness. See [validation evidence](validation.md).
 
 | Platform area | Current state | Next acceptance evidence |
 | --- | --- | --- |
-| Source workflow | Private GitHub repository, single-maintainer pushes to `main`, grouped Dependabot updates, CI on every push | Protected branches and required reviews once there is a second contributor; release tags |
-| CI | Go checks, Kind/GitOps tests, image vulnerability gates, redacted secret checks, SBOMs and pinned Actions | Hosted required checks, ECR digest publication, OIDC, signing/provenance |
+| Source workflow | Public GitHub repository (secret scanning with push protection, private vulnerability reporting, approval for first-time contributors' workflow runs, SHA-pinned Actions required), single-maintainer pushes to `main`, grouped Dependabot updates, CI on every push | Protected branches and required reviews once there is a second contributor; release tags |
+| CI | Go checks, Kind/GitOps tests, image vulnerability gates, redacted secret checks, SBOMs and pinned Actions; controller published to GHCR by digest with keyless cosign signature, SLSA provenance and SBOM attestations, verified in the job | Tenant paved-road release workflow and signed admission (2b); multi-platform release; ECR via an EKS overlay |
 | GitOps | Argo CD Core, tenant projects and write RBAC, real local Git fixture, health checks and integration suite | Hosted Git authentication/PR controls, staging/production promotion and immutable registry images |
 | Cloud/IaC | Design boundary only | Terraform VPC/EKS/ECR modules, remote state locking, IAM, plans, teardown and cost evidence |
 | Runtime | CRD, Deployment/Service controller, container, Kind workflow | Helm packaging, environment overlays, storage contracts |
