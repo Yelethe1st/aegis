@@ -1,0 +1,29 @@
+# Negative control for signed admission: publishes the hello example, gated
+# by Trivy, to ghcr.io/<owner>/aegis-unsigned-fixture and deliberately does
+# not sign or attest it (the job has no id-token permission, so it cannot).
+# The e2e suite requires both tenants to deny it. Run by hand when the fixture
+# needs replacing, then update test/e2e/testdata/signed-images.json.
+name: unsigned-fixture
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make security-tools
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aegis-unsigned-fixture"
+          ./scripts/release/publish-image.sh unsigned-fixture examples/hello/Dockerfile "$repo" "sha-${GITHUB_SHA::12}" | tee -a "$GITHUB_STEP_SUMMARY"

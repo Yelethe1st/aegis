@@ -1,0 +1,28 @@
+# The team-payments release workflow. Its name is part of the signing identity the
+# team-payments admission policy requires (config/tenants), so keep it
+# unique in this repository. See ADR 0009.
+name: payments-release
+on:
+  push:
+    branches: [main]
+    paths:
+      - examples/hello/**
+      - .github/workflows/payments-release.yaml
+      - .github/workflows/tenant-release.yaml
+      - scripts/release/**
+      - scripts/security/**
+  workflow_dispatch:
+permissions: {}
+jobs:
+  release:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/tenant-release.yaml
+    with:
+      team: payments
+      app: hello
+      dockerfile: examples/hello/Dockerfile

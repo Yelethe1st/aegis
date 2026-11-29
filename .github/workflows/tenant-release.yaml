@@ -1,0 +1,107 @@
+# The tenant paved road: one reusable release workflow that every team calls.
+# It gates the image with the platform's Trivy check, publishes exactly the
+# scanned image, signs it keylessly and attaches SLSA provenance and the SBOM.
+#
+# The Fulcio certificate's SAN is this workflow (tenant-release.yaml@<ref>),
+# and its GitHub Workflow Name extension is the calling team workflow's name.
+# Each tenant namespace's Kyverno policy requires both, so a team can only run
+# images its own release workflow signed. See ADR 0009.
+name: tenant-release
+on:
+  workflow_call:
+    inputs:
+      team:
+        description: Team name without the team- prefix (payments, orders)
+        required: true
+        type: string
+      app:
+        description: Application name
+        required: true
+        type: string
+      dockerfile:
+        description: Dockerfile path, built from the repository root
+        required: true
+        type: string
+    outputs:
+      image:
+        description: The published image, by digest
+        value: ${{ jobs.release.outputs.image }}
+permissions: {}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: tenant-release-${{ inputs.team }}-${{ inputs.app }}-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # Sigstore keyless signing (Fulcio) and attestations
+      attestations: write
+      artifact-metadata: write # storage record linking the attestation to GHCR
+    outputs:
+      image: ${{ steps.publish.outputs.name }}@${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check inputs
+        env:
+          TEAM: ${{ inputs.team }}
+          APP: ${{ inputs.app }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+        run: |
+          [[ "$TEAM" =~ ^[a-z0-9]+$ && "$APP" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "team and app must be lowercase names" >&2; exit 1; }
+          [[ "$DOCKERFILE" != /* && "$DOCKERFILE" != *..* && -f "$DOCKERFILE" ]] || { echo "dockerfile must be a file in the repository" >&2; exit 1; }
+      - run: make security-tools
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: publish
+        env:
+          TEAM: ${{ inputs.team }}
+          APP: ${{ inputs.app }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aegis-$TEAM-$APP"
+          ./scripts/release/publish-image.sh "$TEAM-$APP" "$DOCKERFILE" "$repo" "sha-${GITHUB_SHA::12}" main
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Sign (keyless, public Sigstore)
+        env:
+          IMAGE: ${{ steps.publish.outputs.name }}@${{ steps.publish.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"
+      - name: Attest SLSA build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+      - name: Attest CycloneDX SBOM (the one the gate produced)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          sbom-path: .local/security/${{ inputs.team }}-${{ inputs.app }}.cdx.json
+          push-to-registry: true
+      # Verify with the same identity the tenant admission policy requires:
+      # this workflow as the signer, the calling team workflow by name.
+      - name: Verify signature and attestations
+        env:
+          IMAGE: ${{ steps.publish.outputs.name }}@${{ steps.publish.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cosign verify "$IMAGE" \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/tenant-release.yaml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-name "$GITHUB_WORKFLOW" \
+            --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
+            --certificate-github-workflow-ref "$GITHUB_REF" >/dev/null
+          for type in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
+            gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/tenant-release.yaml" \
+              --predicate-type "$type" >/dev/null
+          done
+          echo "Verified $IMAGE (signed for $GITHUB_WORKFLOW)" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,28 @@
+# The team-orders release workflow. Its name is part of the signing identity the
+# team-orders admission policy requires (config/tenants), so keep it
+# unique in this repository. See ADR 0009.
+name: orders-release
+on:
+  push:
+    branches: [main]
+    paths:
+      - examples/hello/**
+      - .github/workflows/orders-release.yaml
+      - .github/workflows/tenant-release.yaml
+      - scripts/release/**
+      - scripts/security/**
+  workflow_dispatch:
+permissions: {}
+jobs:
+  release:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/tenant-release.yaml
+    with:
+      team: orders
+      app: hello
+      dockerfile: examples/hello/Dockerfile
