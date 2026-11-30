@@ -19,7 +19,10 @@ kubectl --context kind-aegis -n argocd get applications
 ```
 
 `gitops-up` installs checksum-verified Argo CD Core 3.5.7, a local read-only Git
-fixture, two AppProjects and two Applications. Core runs the reconciliation engine
+fixture, two AppProjects and two Applications. Argo CD's images are pulled on the
+host with retries and loaded into Kind first (`scripts/kind-preload.sh`), and
+their pull policy is set to `IfNotPresent`, so a registry hiccup cannot leave a
+Pod in `ImagePullBackOff`. Core runs the reconciliation engine
 without exposing an Argo API/UI or configuring SSO. ApplicationSet is inactive.
 The platform's Kubernetes administrator manages Argo resources through kubectl.
 

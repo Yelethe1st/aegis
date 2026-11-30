@@ -18,13 +18,34 @@ namespace: argocd
 resources: [upstream.yaml]
 patches:
   - path: patch.yaml
+  # The images are preloaded into Kind (below), so the kubelet must not pull
+  # them again. Upstream sets Always on each workload's main container; the
+  # test op fails the install if that ever moves rather than patching the
+  # wrong field. Tags are fixed by the checksummed manifest.
+  - target:
+      kind: (Deployment|StatefulSet)
+      name: argocd-(redis|repo-server|application-controller|applicationset-controller)
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
 configMapGenerator:
   - name: argocd-cm
     behavior: merge
     files:
       - resource.customizations.health.platform.aegishq.dev_PlatformApplication=health.lua
 YAML
-k apply --server-side --field-manager=aegis-argocd-bootstrap -k "$work"
+kubectl kustomize "$work" > "$work/rendered.yaml"
+# Pull on the host with retries and load into Kind: a registry hiccup inside
+# the cluster otherwise leaves a Pod in ImagePullBackOff past the rollout wait.
+images=$(awk '$1 == "image:" || $1 == "-" && $2 == "image:" {print $NF}' "$work/rendered.yaml" | sort -u)
+[ -n "$images" ] || { echo 'no images found in the Argo CD manifest' >&2; exit 1; }
+# shellcheck disable=SC2086 # one image reference per word
+./scripts/kind-preload.sh $images
+k apply --server-side --field-manager=aegis-argocd-bootstrap -f "$work/rendered.yaml"
 # Poll rather than `kubectl wait --for=condition`: some kubectl versions error,
 # instead of waiting, while a new CRD's status.conditions is still empty.
 for crd in applications.argoproj.io appprojects.argoproj.io; do
