@@ -76,7 +76,9 @@ spec.image must be signed by the team-payments release workflow (tenant-release.
 ```
 
 It is admission-only, like `aegis-application-images`, and skips updates that
-leave the image unchanged (finalizers, labels).
+leave the image unchanged (finalizers, labels). It also skips images without a
+digest: `aegis-application-images` denies those, and leaving them to one policy
+keeps the message the same whichever webhook answers first.
 
 ## In the GitOps flow
 

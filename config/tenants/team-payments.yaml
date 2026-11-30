@@ -145,10 +145,16 @@ spec:
         apiVersions: [v1alpha1]
         operations: [CREATE, UPDATE]
         resources: [platformapplications]
-  # Verify only a new or changed image, not every finalizer or label update.
   matchConditions:
+    # Verify only a new or changed image, not every finalizer or label update.
     - name: image-changed
       expression: request.operation == 'CREATE' || object.spec.image != oldObject.spec.image
+    # Images without a digest are aegis-application-images' to deny, with its
+    # clearer "must be pinned by digest" message. Both webhooks see every
+    # request, and the API server reports whichever denies first, so without
+    # this the message would depend on webhook order.
+    - name: digest-pinned
+      expression: object.spec.image.contains('@sha256:')
   # Custom resources have no built-in image extractor.
   images:
     - name: application

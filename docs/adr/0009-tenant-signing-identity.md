@@ -88,7 +88,9 @@ patches in the EKS overlay ([environments](../environments.md)).
   extractor, so a declaration naming another team's or an unsigned image is
   rejected at admission (and an Argo CD sync of it fails) instead of
   producing Pods that are denied later. It runs only on create or when the
-  image changes, and is admission-only: background scanning would need
+  image changes, only for digest-pinned images (undigested ones are denied by
+  ADR 0008's policy, so the message never depends on webhook order), and is
+  admission-only: background scanning would need
   Kyverno read access to the custom resource, as in ADR 0008. Kyverno's
   built-in extractors cover Pods and Pod controllers only, so the identity is
   written twice per tenant; `config/tenants/tenants_test.go` fails if the two
