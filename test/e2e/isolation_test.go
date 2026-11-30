@@ -289,7 +289,10 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				c["image"], c["imagePullPolicy"] = image, "IfNotPresent"
 				return pod
 			}
-			message := "images must be signed by the " + ns + " release workflow"
+			// Pods (aegis-signed-images) and PlatformApplications
+			// (aegis-signed-applications) share this part of the message.
+			message := "must be signed by the " + ns + " release workflow"
+			actor := developer(ns)
 			By("admitting the image this team's release workflow signed")
 			create(signedPod(run+"-own", images[ns]), "", "")
 			By("denying the other team's signed image")
@@ -298,10 +301,24 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			create(signedPod(run+"-platform", images["platform"]), "", message)
 			By("denying an unsigned image from the approved registry")
 			create(signedPod(run+"-unsigned", images["unsigned"]), "", message)
-			By("keeping the policy out of the tenant developer's reach")
-			for _, verb := range []string{"update", "patch", "delete"} {
-				res := tryKubectl("auth", "can-i", verb, "namespacedimagevalidatingpolicies.policies.kyverno.io/aegis-signed-images", "-n", ns, "--as", developer(ns))
-				Expect(strings.TrimSpace(res.Stdout)).To(Equal("no"), "developer can %s the signed-image policy", verb)
+			By("admitting a developer's application that names this team's signed image")
+			create(applicationWithImage(run+"-app-own", ns, images[ns]), actor, "")
+			By("denying, at the application itself, the other team's and unsigned images")
+			for _, key := range []string{other, "platform", "unsigned"} {
+				create(applicationWithImage(run+"-app-"+key, ns, images[key]), actor, "spec.image "+message)
+				Expect(tryKubectl("-n", ns, "get", "papp", run+"-app-"+key).ExitCode).NotTo(BeZero(), "denied application %s was persisted", key)
+			}
+			By("denying a change of an existing application to the other team's image")
+			patch := tryKubectl("-n", ns, "patch", "papp", "hello", "--type", "merge", "--dry-run=server", "--as", actor,
+				"-p", `{"spec":{"image":"`+images[other]+`"}}`)
+			Expect(patch.ExitCode).NotTo(BeZero(), "image change to the other team's image was admitted")
+			Expect(patch.Stderr).To(ContainSubstring("spec.image " + message))
+			By("keeping the policies out of the tenant developer's reach")
+			for _, policy := range []string{"aegis-signed-images", "aegis-signed-applications"} {
+				for _, verb := range []string{"update", "patch", "delete"} {
+					res := tryKubectl("auth", "can-i", verb, "namespacedimagevalidatingpolicies.policies.kyverno.io/"+policy, "-n", ns, "--as", actor)
+					Expect(strings.TrimSpace(res.Stdout)).To(Equal("no"), "developer can %s %s", verb, policy)
+				}
 			}
 		})
 	}

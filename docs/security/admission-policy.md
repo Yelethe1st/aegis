@@ -41,8 +41,8 @@ Kubernetes resolves them to Docker Hub.
 
 ## Signed images per team
 
-Each tenant namespace also has a `NamespacedImageValidatingPolicy`,
-`aegis-signed-images`, defined in [config/tenants](../../config/tenants).
+Each tenant namespace also has two `NamespacedImageValidatingPolicy`
+resources, `aegis-signed-images` and `aegis-signed-applications`, defined in [config/tenants](../../config/tenants).
 Every Pod image under `ghcr.io/yelethe1st/` needs a keyless Cosign signature
 from the tenant release workflow (`tenant-release.yaml` on `main`), called by
 that team's own workflow (`payments-release` or `orders-release`). The design,
@@ -65,9 +65,18 @@ summary prints the signed digest, and that digest goes in the team's
 `PlatformApplication`. Verify an image yourself with the `cosign verify`
 command in the [supply-chain guide](supply-chain.md#tenant-releases).
 
-This policy checks Pods (and, through Kyverno's autogen, Pod templates). A
-`PlatformApplication` naming another team's image is admitted, but its
-workload is not, so the application never becomes Ready.
+`aegis-signed-images` checks Pods (and, through Kyverno's autogen, Pod
+templates). A second policy, `aegis-signed-applications`, requires the same
+signature on `PlatformApplication.spec.image`, so a declaration naming another
+team's or an unsigned image is rejected when it is created or when its image
+changes, before the controller acts on it:
+
+```text
+spec.image must be signed by the team-payments release workflow (tenant-release.yaml via payments-release on main)
+```
+
+It is admission-only, like `aegis-application-images`, and skips updates that
+leave the image unchanged (finalizers, labels).
 
 ## In the GitOps flow
 

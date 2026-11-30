@@ -83,17 +83,23 @@ patches in the EKS overlay ([environments](../environments.md)).
 
 ## Consequences
 
-- The policy matches Pods only. A `PlatformApplication` with another team's
-  image is admitted, but its Pods are denied. The controller then reports the
-  Deployment as not Ready. Rejecting it earlier, at the custom resource, needs
-  an `images` CEL extractor and is a follow-up.
+- A second policy per tenant, `aegis-signed-applications`, checks the same
+  identity on `PlatformApplication.spec.image` through a custom `images`
+  extractor, so a declaration naming another team's or an unsigned image is
+  rejected at admission (and an Argo CD sync of it fails) instead of
+  producing Pods that are denied later. It runs only on create or when the
+  image changes, and is admission-only: background scanning would need
+  Kyverno read access to the custom resource, as in ADR 0008. Kyverno's
+  built-in extractors cover Pods and Pod controllers only, so the identity is
+  written twice per tenant; `config/tenants/tenants_test.go` fails if the two
+  copies differ.
 - Admission needs network access to GHCR, and to Sigstore's TUF root at
   Kyverno startup. With `failurePolicy: Fail`, an outage blocks new tenant Pods
   that use project-registry images. Lab `aegis.local/` images are not matched.
 - `validationConfigurations.mutateDigest` is off. Images are already
   digest-pinned (ADR 0008), and rewriting Pods would cause GitOps drift.
 - Developers and Argo CD have no RBAC on `policies.kyverno.io`, so a team
-  cannot weaken its own policy. The e2e suite checks this.
+  cannot weaken its own policies. The e2e suite checks this.
 - The e2e suite depends on real, public GHCR releases, listed by digest in
   `test/e2e/testdata/signed-images.json`. Signatures do not expire, but the
   file must be updated if those images are deleted.

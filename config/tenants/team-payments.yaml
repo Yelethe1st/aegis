@@ -118,3 +118,59 @@ spec:
     - expression: >-
         images.containers.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
       message: images must be signed by the team-payments release workflow (tenant-release.yaml via payments-release on main)
+---
+# Early denial: the same signing identity as aegis-signed-images, checked on
+# the PlatformApplication itself, so a declaration naming another team's or an
+# unsigned image is rejected at admission (including an Argo CD sync) instead
+# of producing Pods that are denied later. Admission only, like
+# aegis-application-images: Kyverno needs no read access to the custom
+# resource. Keep attestors, matchImageReferences and validationConfigurations
+# identical to aegis-signed-images; config/tenants/tenants_test.go checks it.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedImageValidatingPolicy
+metadata:
+  name: aegis-signed-applications
+  namespace: team-payments
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 20
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [platform.aegishq.dev]
+        apiVersions: [v1alpha1]
+        operations: [CREATE, UPDATE]
+        resources: [platformapplications]
+  # Verify only a new or changed image, not every finalizer or label update.
+  matchConditions:
+    - name: image-changed
+      expression: request.operation == 'CREATE' || object.spec.image != oldObject.spec.image
+  # Custom resources have no built-in image extractor.
+  images:
+    - name: application
+      expression: '[object.spec.image]'
+  matchImageReferences:
+    - glob: 'ghcr.io/yelethe1st/*'
+  validationConfigurations:
+    mutateDigest: false # never rewrite the declaration Git owns
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - subject: https://github.com/Yelethe1st/aegis/.github/workflows/tenant-release.yaml@refs/heads/main
+              issuer: https://token.actions.githubusercontent.com
+          additionalExtensions:
+            githubWorkflowName: payments-release
+            githubWorkflowRepository: Yelethe1st/aegis
+            githubWorkflowRef: refs/heads/main
+  validations:
+    - expression: >-
+        images.application.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+      message: spec.image must be signed by the team-payments release workflow (tenant-release.yaml via payments-release on main)
