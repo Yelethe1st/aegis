@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# A shared EKS cluster. Prerequisites: Kyverno (installed with its Helm chart)
+# and a CNI that enforces NetworkPolicy. This overlay is rendered and
+# schema-checked in CI but has not yet been applied to a real EKS cluster;
+# that is the AWS milestone (docs/roadmap.md).
+#
+# Differences from the Kind overlay:
+# - the controller runs the signed GHCR release, pinned by digest. Promote a
+#   new release by changing the digest in a reviewed commit;
+# - two controller replicas (leader election is already on), spread across
+#   zones, with a PodDisruptionBudget;
+# - no aegis.local lab registry: tenants may run only signed, digest-pinned
+#   images from ghcr.io/yelethe1st/.
+resources:
+  - ../../default
+  - policies
+  - ../../tenants
+  - pdb.yaml
+images:
+  - name: aegis-controller
+    newName: ghcr.io/yelethe1st/aegis-controller
+    digest: sha256:f60bde05a113fde785a220407c26e2cfb7a0bc32fb14dae13d1a84a7eff91f7f # sha-43b74681f07f
+patches:
+  - path: controller-ha.yaml

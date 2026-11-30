@@ -10,10 +10,12 @@ In every namespace labelled `platform.aegishq.dev/tenant`, an image must be one 
 | Allowed | Example |
 | --- | --- |
 | From `ghcr.io/yelethe1st/`, pinned by digest (a tag may also be present) | `ghcr.io/yelethe1st/hello:v1@sha256:4f2a…` |
-| A Kind lab image under the reserved host `aegis.local/` | `aegis.local/hello:dev` |
+| In the Kind lab only: an image under the reserved host `aegis.local/` | `aegis.local/hello:dev` |
 
 Two `ValidatingPolicy` resources in [config/policies](../../config/policies)
-apply it:
+apply it. That base has no lab registry; the Kind overlay adds `aegis.local`
+through the [lab-registry component](../../config/components/lab-registry),
+and the EKS overlay does not (see [environments](../environments.md)):
 
 - **`aegis-application-images`** checks `PlatformApplication.spec.image` at
   admission. Developers, `kubectl apply` and Argo CD syncs are all rejected
@@ -28,12 +30,13 @@ Both policies deny the request (`validationActions: [Deny]`) and fail closed
 
 ```text
 spec.image ghcr.io/yelethe1st/hello:v1 must be pinned by digest (@sha256:...)
-spec.image nginx:1.27 is not from an approved registry: use ghcr.io/yelethe1st/ (or aegis.local/ in the Kind lab)
+spec.image nginx:1.27 is not from an approved registry: use ghcr.io/yelethe1st/ or aegis.local/
 ```
 
 Images under `aegis.local/` exist only in the Kind lab. They are built by
 `make local-up`, loaded into the nodes with `kind load`, and no registry can
-serve them. Unqualified names such as `hello:dev` are rejected, because
+serve them. Shared clusters deny them like any other unapproved registry.
+Unqualified names such as `hello:dev` are rejected, because
 Kubernetes resolves them to Docker Hub.
 
 ## Signed images per team
@@ -83,7 +86,7 @@ let a release through.
 ## Reproduce
 
 ```sh
-make test-policies     # Kyverno CLI cases (no cluster): config/policies/tests
+make test-policies     # Kyverno CLI cases (no cluster), Kind and EKS policies
 make local-up          # installs Kyverno v1.20.0 and the policies
 make test-isolation    # denials in both tenants, for developers and administrators,
                        # and signed admission against real GHCR releases
@@ -91,16 +94,21 @@ make gitops-up && make test-gitops   # denied commit fails the Argo CD sync
 ```
 
 `make test-policies` installs the checksum-pinned Kyverno CLI into `./bin` and
-runs [config/policies/tests/kyverno-test.yaml](../../config/policies/tests/kyverno-test.yaml).
-The cases include look-alike owners (`ghcr.io/yelethe1st-evil/`), look-alike
+renders each overlay's policies (`config/overlays/<env>/policies`), then runs
+the shared cases in [config/policies/tests](../../config/policies/tests)
+against each: `kind/kyverno-test.yaml` admits lab images, `eks/kyverno-test.yaml`
+denies them. The cases include look-alike owners (`ghcr.io/yelethe1st-evil/`), look-alike
 lab hosts (`aegis.local.attacker.example/`), unqualified names, invalid
 references, and namespaces outside the tenant selector. CI runs it in the
 `verify` job, and the Kind suites in the `integration` job.
 
 ## Changing the policy
 
-- Add a registry, for example ECR in the AWS milestone, to both policies,
-  with passing and failing cases in `config/policies/tests`.
+- Add a registry, for example ECR in the AWS milestone, as a patch in the
+  overlay that needs it, with passing and failing cases in
+  `config/policies/tests/<env>`.
+- Keep `labRegistries` the first variable in both policies: the lab-registry
+  component's JSON patch tests for it there and fails the build otherwise.
 - Exceptions use Kyverno `PolicyException` (`policies.kyverno.io/v1`) and are
   administrator-only. Tenants have no RBAC for policies or exceptions.
 - Check `kubectl --context kind-aegis get validatingpolicies`: `READY` must be
@@ -110,15 +118,16 @@ references, and namespaces outside the tenant selector. CI runs it in the
 
 - Kyverno runs as a single replica in the lab. With `failurePolicy: Fail`,
   tenant Pods cannot be created while its admission controller is down.
-- The rule controls where images come from, not what they contain or who
-  built them. Image signature verification (Cosign, `ImageValidatingPolicy`)
-  is the next milestone.
+- This rule controls where images come from. Who built them is checked by
+  the signed-image policy above; what they contain is checked by the Trivy
+  gate before release.
 - Platform namespaces (`aegis-system`, `argocd`, `kyverno`, `kube-system`)
   are outside the tenant selector.
 
 References: [Kyverno ValidatingPolicy](https://kyverno.io/docs/policy-types/validating-policy/),
 [Kyverno CEL libraries (image)](https://kyverno.io/docs/policy-types/cel-libraries/),
 [Kyverno CLI test](https://kyverno.io/docs/kyverno-cli/reference/kyverno_test/),
+[Kustomize components](https://kubectl.docs.kubernetes.io/guides/config_management/components/),
 [Kyverno releases and compatibility](https://kyverno.io/docs/installation/releases/),
 [Kubernetes ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/),
 [Kubernetes images: image names](https://kubernetes.io/docs/concepts/containers/images/#image-names).

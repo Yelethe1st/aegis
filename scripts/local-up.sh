@@ -19,7 +19,18 @@ docker build -t aegis-controller:dev .
 docker build -t aegis.local/hello:dev -f examples/hello/Dockerfile .
 kind load docker-image --name aegis aegis-controller:dev aegis.local/hello:dev
 ./scripts/install-kyverno.sh
-kubectl --context kind-aegis apply -k config/default
+# The whole Kind environment in one apply: CRD, controller, admission policies
+# and sample tenants. Kyverno validates its policies through its own webhook,
+# which can refuse connections for a few seconds after its rollout reports
+# available (the Service endpoint and Calico routing lag the Pod), so retry.
+for attempt in $(seq 60); do
+  if out=$(kubectl --context kind-aegis apply --server-side --field-manager=aegis-bootstrap -k config/overlays/kind 2>&1); then
+    echo "$out"
+    break
+  fi
+  [ "$attempt" -lt 60 ] || { echo "$out" >&2; exit 1; }
+  sleep 2
+done
 # Poll: some kubectl versions error while a new CRD has no status.conditions yet.
 crd=crd/platformapplications.platform.aegishq.dev
 for _ in $(seq 60); do
@@ -29,8 +40,10 @@ done
 [ "$(kubectl --context kind-aegis get "$crd" -o jsonpath='{.status.conditions[?(@.type=="Established")].status}')" = True ] || { echo "$crd not Established" >&2; exit 1; }
 kubectl --context kind-aegis rollout restart deployment/aegis-controller -n aegis-system
 kubectl --context kind-aegis rollout status deployment/aegis-controller -n aegis-system --timeout=120s
-kubectl --context kind-aegis apply -f config/tenants
-# Each tenant's signed-image policy only enforces once Kyverno registers it.
+# A policy only enforces once Kyverno has registered its webhook.
+for p in aegis-application-images aegis-pod-images; do
+  kubectl --context kind-aegis wait --for=jsonpath='{.status.conditionStatus.ready}'=true "validatingpolicy.policies.kyverno.io/$p" --timeout=120s
+done
 for tenant in team-payments team-orders; do
   kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.conditionStatus.ready}'=true \
     namespacedimagevalidatingpolicy.policies.kyverno.io/aegis-signed-images --timeout=120s

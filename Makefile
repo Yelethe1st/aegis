@@ -69,9 +69,9 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/default config/policies config/samples gitops/argocd gitops/environments/dev; do \
+	{ for k in config/overlays/kind config/overlays/eks config/samples gitops/argocd gitops/environments/dev; do \
 		kubectl kustomize "$$k" && echo ---; done; \
-	  for f in config/tenants/*.yaml deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml; do \
+	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml; do \
 		cat "$$f" && echo ---; done; \
 	  go run ./cmd/aegisctl render --name rendered --namespace team-payments --image registry.example.com/rendered:v1; \
 	} | $(KUBECONFORM) -strict -summary -kubernetes-version $(KUBECONFORM_K8S_VERSION) \
@@ -80,10 +80,14 @@ kubeconform:
 		-schema-location 'config/schemas/$(SCHEMA_TEMPLATE)' \
 		-schema-location '$(CRDS_CATALOG)/$(SCHEMA_TEMPLATE)' -
 
-# Kyverno CLI unit tests for the tenant admission policies (config/policies);
-# the Kind e2e suite checks the same rules at admission.
+# Kyverno CLI unit tests for the tenant admission policies as each overlay
+# renders them (config/overlays/<env>/policies), against the shared cases in
+# config/policies/tests; the Kind e2e suite checks the same rules at admission.
+POLICY_TESTS = .local/policy-tests
 test-policies: policy-tools
-	./bin/kyverno test config/policies/tests --require-tests --remove-color
+	rm -rf $(POLICY_TESTS) && mkdir -p $(POLICY_TESTS) && cp -R config/policies/tests/. $(POLICY_TESTS)/
+	for env in kind eks; do kubectl kustomize config/overlays/$$env/policies > $(POLICY_TESTS)/$$env/policies.yaml || exit 1; done
+	./bin/kyverno test $(POLICY_TESTS) --require-tests --remove-color
 
 policy-tools:
 	./scripts/policy/install-kyverno-cli.sh

@@ -1,9 +1,11 @@
 # Tenant applications may only run images Aegis can trace: digest-pinned
-# images from the project's registry, or images built into the Kind lab.
+# images from the project's registry.
 #
-# aegis.local/ is a reserved, non-resolvable registry host for images built
-# by make local-up and loaded into Kind; no registry can serve it, so it
-# cannot pull anything from the internet. Shared clusters drop that branch.
+# labRegistries is empty here. The Kind overlay (config/overlays/kind, through
+# config/components/lab-registry) sets it to aegis.local, a reserved,
+# non-resolvable host for images built by make local-up and loaded into Kind.
+# Shared clusters (config/overlays/eks) keep it empty. labRegistries must stay
+# the first variable: the component's JSON patch tests for it by index.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -27,12 +29,14 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [platformapplications]
   variables:
+    - name: labRegistries
+      expression: '[]'
     - name: ref
       expression: object.spec.image
     - name: valid
       expression: isImage(variables.ref)
     - name: lab
-      expression: variables.valid && image(variables.ref).registry() == 'aegis.local'
+      expression: variables.valid && image(variables.ref).registry() in variables.labRegistries
   validations:
     - expression: variables.valid
       messageExpression: "'spec.image ' + variables.ref + ' is not a valid image reference'"
@@ -40,7 +44,7 @@ spec:
     - expression: >-
         !variables.valid || variables.lab ||
         (image(variables.ref).registry() == 'ghcr.io' && image(variables.ref).repository().startsWith('yelethe1st/'))
-      messageExpression: "'spec.image ' + variables.ref + ' is not from an approved registry: use ghcr.io/yelethe1st/ (or aegis.local/ in the Kind lab)'"
+      messageExpression: "'spec.image ' + variables.ref + ' is not from an approved registry: use ghcr.io/yelethe1st/' + variables.labRegistries.map(r, ' or ' + r + '/').join('')"
       reason: Forbidden
     - expression: "!variables.valid || variables.lab || image(variables.ref).containsDigest()"
       messageExpression: "'spec.image ' + variables.ref + ' must be pinned by digest (@sha256:...)'"

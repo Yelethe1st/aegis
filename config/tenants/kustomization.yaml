@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The two sample tenants: namespace, quota, limits, network isolation,
+# developer RBAC and signed-image admission (ADR 0009). Applied through an
+# environment overlay in config/overlays.
+resources:
+  - team-payments.yaml
+  - team-orders.yaml

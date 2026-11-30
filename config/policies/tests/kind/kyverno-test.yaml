@@ -1,0 +1,51 @@
+# Offline tests for the Kind lab's tenant image policies (config/overlays/kind,
+# with the aegis.local lab registry). make test-policies renders that overlay
+# to policies.yaml next to a copy of this file. The Kind e2e suite
+# (make test-isolation) checks the same rules at admission.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: aegis-image-policies-kind
+policies:
+  - policies.yaml
+resources:
+  - ../applications.yaml
+  - ../pods.yaml
+variables: ../values.yaml
+results:
+  - isValidatingPolicy: true
+    policy: aegis-application-images
+    kind: PlatformApplication
+    resources:
+      - team-payments/lab-image
+      - team-payments/ghcr-digest
+      - team-orders/ghcr-tag-and-digest
+    result: pass
+  - isValidatingPolicy: true
+    policy: aegis-application-images
+    kind: PlatformApplication
+    resources:
+      - team-payments/ghcr-tag-only
+      - team-payments/other-registry
+      - team-orders/docker-hub-tag
+      - team-payments/unqualified-lab-name
+      - team-payments/other-ghcr-owner
+      - team-payments/lookalike-ghcr-owner
+      - team-payments/lookalike-lab-registry
+      - team-payments/invalid-reference
+    result: fail
+  - isValidatingPolicy: true
+    policy: aegis-pod-images
+    kind: Pod
+    resources:
+      - team-payments/lab-probe
+      - team-orders/ghcr-with-lab-init
+      - team-payments/ghcr-pinned
+    result: pass
+  - isValidatingPolicy: true
+    policy: aegis-pod-images
+    kind: Pod
+    resources:
+      - team-payments/unpinned-init
+      - team-orders/unpinned-sidecar
+    result: fail

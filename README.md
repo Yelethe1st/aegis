@@ -10,7 +10,8 @@ Deployment and ClusterIP Service in the same namespace.
 This repository implements the **local control plane, tenant isolation and GitOps
 workflow**. AWS/EKS, hosted Git integration, external secrets, full observability
 and progressive delivery remain subsequent milestones. See the complete
-[implementation roadmap](docs/roadmap.md).
+[implementation roadmap](docs/roadmap.md). The platform is deployed through
+per-environment Kustomize overlays: see [environments](docs/environments.md).
 
 ```mermaid
 flowchart LR
@@ -67,7 +68,7 @@ requires no writable filesystem. To render a declaration for review:
 ```
 
 Tenant namespaces only admit digest-pinned images from `ghcr.io/yelethe1st/`, or
-lab images under `aegis.local/`; see [tenant admission policy](docs/security/admission-policy.md).
+lab images under `aegis.local/` in the Kind overlay only; see [tenant admission policy](docs/security/admission-policy.md).
 `validate` checks the schema, not the admission policy.
 
 Inspect an existing application:

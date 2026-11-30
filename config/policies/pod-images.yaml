@@ -1,6 +1,7 @@
 # Backstop for the application policy: the same image rules for every Pod in
 # a tenant namespace, whoever creates it (the ReplicaSets Aegis generates,
-# test probes, or an administrator).
+# test probes, or an administrator). labRegistries works as in
+# application-images.yaml and must stay the first variable.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -23,6 +24,8 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [pods]
   variables:
+    - name: labRegistries
+      expression: '[]'
     - name: refs
       expression: >-
         object.spec.containers.map(c, c.image) +
@@ -31,7 +34,7 @@ spec:
     - name: invalid
       expression: variables.refs.filter(r, !isImage(r))
     - name: external
-      expression: variables.refs.filter(r, isImage(r) && image(r).registry() != 'aegis.local')
+      expression: variables.refs.filter(r, isImage(r) && !(image(r).registry() in variables.labRegistries))
     - name: unapproved
       expression: >-
         variables.external.filter(r,
@@ -43,7 +46,7 @@ spec:
       messageExpression: "'invalid image references: ' + variables.invalid.join(', ')"
       reason: Invalid
     - expression: size(variables.unapproved) == 0
-      messageExpression: "'images not from an approved registry (ghcr.io/yelethe1st/, or aegis.local/ in the Kind lab): ' + variables.unapproved.join(', ')"
+      messageExpression: "'images not from an approved registry (ghcr.io/yelethe1st/' + variables.labRegistries.map(r, ', ' + r + '/').join('') + '): ' + variables.unapproved.join(', ')"
       reason: Forbidden
     - expression: size(variables.undigested) == 0
       messageExpression: "'images must be pinned by digest (@sha256:...): ' + variables.undigested.join(', ')"

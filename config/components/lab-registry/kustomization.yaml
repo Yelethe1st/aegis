@@ -1,0 +1,20 @@
+# Kind lab only: lets the tenant image policies admit aegis.local/ images,
+# which make local-up builds and loads into Kind. aegis.local is a reserved,
+# non-resolvable host, so nothing can be pulled from it. Never include this
+# component in an overlay for a shared cluster. See ADR 0008.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  # The test op makes the patch fail, rather than silently edit the wrong
+  # variable, if labRegistries ever moves from the first position.
+  - target:
+      group: policies.kyverno.io
+      kind: ValidatingPolicy
+      name: aegis-(application|pod)-images
+    patch: |-
+      - op: test
+        path: /spec/variables/0/name
+        value: labRegistries
+      - op: replace
+        path: /spec/variables/0/expression
+        value: "['aegis.local']"

@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Shared-cluster admission policies: the shared rules with no lab registry.
+# When images move to ECR, patch the approved registry here and in the
+# tenants' signed-image policies. make test-policies renders and tests this
+# directory.
+resources:
+  - ../../../policies

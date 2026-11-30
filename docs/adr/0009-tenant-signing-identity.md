@@ -78,7 +78,8 @@ When teams move to their own repositories:
   use those (non-deprecated) extensions instead.
 
 In the AWS milestone the registry moves to ECR. The signature identity stays
-the same, and only `matchImageReferences` and the registry rule change.
+the same, and only `matchImageReferences` and the registry rule change, as
+patches in the EKS overlay ([environments](../environments.md)).
 
 ## Consequences
 

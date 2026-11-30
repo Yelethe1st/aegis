@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs pinned Kyverno and the tenant admission policies into the disposable
-# Kind lab only, never the current context. Kyverno documents the release
+# Installs pinned Kyverno into the disposable Kind lab only, never the current
+# context. The admission policies come with config/overlays/kind (local-up.sh). Kyverno documents the release
 # install.yaml for non-production clusters; production installs use its Helm
 # chart (see docs/security/admission-policy.md).
 set -euo pipefail
@@ -19,19 +19,4 @@ actual=$(shasum -a 256 "$work/install.yaml" | awk '{print $1}')
 k apply --server-side --field-manager=aegis-bootstrap -f "$work/install.yaml" >/dev/null
 for d in admission background cleanup reports; do
   k -n kyverno rollout status "deployment/kyverno-$d-controller" --timeout=300s
-done
-# Kyverno validates policies through its own webhook, which can refuse
-# connections for a few seconds after the rollout reports available (the
-# Service endpoint and Calico routing lag the Pod). Retry until it answers.
-for attempt in $(seq 60); do
-  if out=$(k apply --server-side --field-manager=aegis-bootstrap -k config/policies 2>&1); then
-    echo "$out"
-    break
-  fi
-  [ "$attempt" -lt 60 ] || { echo "$out" >&2; exit 1; }
-  sleep 2
-done
-# A policy only enforces once Kyverno has registered its webhook.
-for p in aegis-application-images aegis-pod-images; do
-  k wait --for=jsonpath='{.status.conditionStatus.ready}'=true "validatingpolicy.policies.kyverno.io/$p" --timeout=120s
 done

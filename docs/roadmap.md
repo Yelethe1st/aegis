@@ -13,7 +13,7 @@ do not establish production readiness. See [validation evidence](validation.md).
 | CI | Go checks, Kind/GitOps tests, image vulnerability gates, redacted secret checks, SBOMs and pinned Actions; controller and tenant images published to GHCR by digest with keyless cosign signature, SLSA provenance and SBOM attestations, verified in the job | Multi-platform release; ECR via an EKS overlay |
 | GitOps | Argo CD Core, tenant projects and write RBAC, real local Git fixture, health checks and integration suite | Hosted Git authentication/PR controls, staging/production promotion and immutable registry images |
 | Cloud/IaC | Design boundary only | Terraform VPC/EKS/ECR modules, remote state locking, IAM, plans, teardown and cost evidence |
-| Runtime | CRD, Deployment/Service controller, container, Kind workflow | Helm packaging, environment overlays, storage contracts |
+| Runtime | CRD, Deployment/Service controller, container, Kind workflow; Kustomize overlays for Kind and EKS (the EKS overlay runs the signed controller release with two replicas and no lab registry, and is rendered, schema-checked and policy-tested but not yet applied to EKS) | EKS overlay applied to a real cluster, Helm packaging, storage contracts |
 | Network/TLS | ClusterIP, Calico VXLAN and bidirectional isolation test suite | ingress/Gateway, DNS, TLS and connectivity runbook |
 | Identity/secrets | Scoped developer RBAC, hardened workloads | EKS workload identity, External Secrets, Secrets Manager and rotation experiment |
 | Observability | Structured controller logs, standard runtime metrics, health/status, `events.k8s.io/v1` Events on change and Ready transitions | Prometheus/Grafana/Loki/OTel, SLOs, alerts, dashboards and incident evidence |

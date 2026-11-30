@@ -47,7 +47,10 @@ Three standard options exist:
    Hub, so a policy could not tell them apart from a public pull. There is no
    ecosystem-wide convention for this. Kind's own docs load images under any
    name, and `kind.local` is a ko convention rather than a Kubernetes one. A
-   shared cluster's policy has no `aegis.local` branch at all.
+   shared cluster's policy has no `aegis.local` branch at all: the base
+   policies have an empty `labRegistries` variable, and only the Kind overlay
+   sets it to `aegis.local`, through a Kustomize component
+   ([environments](../environments.md)).
 5. **Tests:** Kyverno CLI unit tests (`make test-policies`), as Kyverno
    recommends, and Ginkgo e2e on Kind, as CLAUDE.md requires for admission
    behaviour. Kyverno's Chainsaw e2e tool is not added; the existing Ginkgo
@@ -60,7 +63,8 @@ Three standard options exist:
   enforcing policy. The lab runs one replica; the production Helm values need
   the HA settings from Kyverno's installation guide.
 - The registry allow-list names one GitHub owner. A second registry (ECR, in
-  the AWS milestone) is added to both policies and their tests.
+  the AWS milestone) is patched into both policies by the EKS overlay, with
+  matching tests.
 - Kyverno's images are referenced by tag in the release manifest. The
   manifest checksum fixes which images are referenced, not their content.
   Pinning by digest needs the Helm chart's image values.
