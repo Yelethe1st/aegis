@@ -16,7 +16,7 @@ they come from Git through Argo CD ([gitops/](../gitops/README.md)).
 
 | | [kind](../config/overlays/kind) | [eks](../config/overlays/eks) |
 | --- | --- | --- |
-| Controller image | `aegis-controller:dev`, built and loaded by `make local-up` | The signed GHCR release, pinned by digest |
+| Controller image | `aegis-controller:dev`, built and loaded by `make local-up` | The signed GHCR release (`v0.1.0`), pinned by digest |
 | Controller replicas | 1 | 2, spread across zones and nodes, with a PodDisruptionBudget |
 | Tenant images | Digest-pinned and signed images from `ghcr.io/yelethe1st/`, or `aegis.local/` lab images | Digest-pinned and signed images from `ghcr.io/yelethe1st/` only |
 | Status | Applied by `make local-up`, tested end to end | Rendered, schema-checked and policy-tested in CI; not yet applied to a real EKS cluster |
@@ -44,14 +44,20 @@ Kyverno's installation guide, not the lab's `install.yaml`.
 ## Releasing the controller to an overlay
 
 The `eks` overlay names the controller release by digest in its `images:`
-entry. To promote a release, take the digest from the `release-controller`
-job summary, verify it, and change it in a reviewed commit:
+entry; it currently runs `v0.1.0`. Shared clusters run tagged releases, not
+`main` builds. To promote a release, take the digest from the tag's
+`release-controller` job summary (or the GitHub Release notes), verify it, and
+change it in a reviewed commit. A tagged release is signed by `ci.yaml` at
+that tag:
 
 ```sh
-cosign verify ghcr.io/yelethe1st/aegis-controller@sha256:<digest> \
-  --certificate-identity https://github.com/Yelethe1st/aegis/.github/workflows/ci.yaml@refs/heads/main \
+tag=v0.1.0
+digest=sha256:30b096119837e17babacee1b44705475cba820c7a95fbbb038cb31ba921a6f80
+cosign verify "ghcr.io/yelethe1st/aegis-controller@$digest" \
+  --certificate-identity "https://github.com/Yelethe1st/aegis/.github/workflows/ci.yaml@refs/tags/$tag" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/yelethe1st/aegis-controller@sha256:<digest> --repo Yelethe1st/aegis
+gh attestation verify "oci://ghcr.io/yelethe1st/aegis-controller@$digest" --repo Yelethe1st/aegis \
+  --source-ref "refs/tags/$tag"
 ```
 
 ## The AWS milestone

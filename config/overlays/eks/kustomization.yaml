@@ -6,8 +6,9 @@ kind: Kustomization
 # that is the AWS milestone (docs/roadmap.md).
 #
 # Differences from the Kind overlay:
-# - the controller runs the signed GHCR release, pinned by digest. Promote a
-#   new release by changing the digest in a reviewed commit;
+# - the controller runs a tagged, signed GHCR release, pinned by digest.
+#   Promote a new release by changing the digest in a reviewed commit
+#   (docs/environments.md);
 # - two controller replicas (leader election is already on), spread across
 #   zones, with a PodDisruptionBudget;
 # - no aegis.local lab registry: tenants may run only signed, digest-pinned
@@ -20,6 +21,6 @@ resources:
 images:
   - name: aegis-controller
     newName: ghcr.io/yelethe1st/aegis-controller
-    digest: sha256:f60bde05a113fde785a220407c26e2cfb7a0bc32fb14dae13d1a84a7eff91f7f # sha-43b74681f07f
+    digest: sha256:30b096119837e17babacee1b44705475cba820c7a95fbbb038cb31ba921a6f80 # v0.1.0
 patches:
   - path: controller-ha.yaml
