@@ -86,9 +86,11 @@ jobs:
       - if: always()
         run: make local-down
   # Publish the controller image only for pushes to main or release tags, after
-  # every other job passed. The job rebuilds the image, gates it with the same
-  # Trivy check, pushes exactly the scanned image, then signs it keylessly and
-  # attaches SLSA provenance and the gate's CycloneDX SBOM, all by digest.
+  # every other job passed. The job rebuilds the image for linux/amd64 and
+  # linux/arm64, gates each platform with the same Trivy check, pushes exactly
+  # the scanned images under one multi-platform index, then signs the index
+  # and each platform image keylessly, attaches SLSA provenance to the index
+  # and each platform's CycloneDX SBOM to that platform's image, all by digest.
   release-controller:
     if: github.event_name == 'push'
     needs: [verify, security, integration]
@@ -125,34 +127,49 @@ jobs:
       - name: Sign (keyless, public Sigstore)
         env:
           IMAGE: ${{ steps.publish.outputs.name }}@${{ steps.publish.outputs.digest }}
-        run: cosign sign --yes "$IMAGE"
+        # --recursive also signs each platform image in the index.
+        run: cosign sign --yes --recursive "$IMAGE"
       - name: Attest SLSA build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.publish.outputs.name }}
           subject-digest: ${{ steps.publish.outputs.digest }}
           push-to-registry: true
-      - name: Attest CycloneDX SBOM (the one the gate produced)
+      - name: Attest CycloneDX SBOM (linux/amd64, the one the gate produced)
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.publish.outputs.name }}
-          subject-digest: ${{ steps.publish.outputs.digest }}
-          sbom-path: .local/security/controller.cdx.json
+          subject-digest: ${{ steps.publish.outputs.digest_amd64 }}
+          sbom-path: .local/security/controller-amd64.cdx.json
+          push-to-registry: true
+      - name: Attest CycloneDX SBOM (linux/arm64, the one the gate produced)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest_arm64 }}
+          sbom-path: .local/security/controller-arm64.cdx.json
           push-to-registry: true
       # Fail the release unless a consumer could verify all three, bound to this
       # repository and workflow.
       - name: Verify signature and attestations
         env:
-          IMAGE: ${{ steps.publish.outputs.name }}@${{ steps.publish.outputs.digest }}
+          REPO: ${{ steps.publish.outputs.name }}
+          INDEX: ${{ steps.publish.outputs.digest }}
+          AMD64: ${{ steps.publish.outputs.digest_amd64 }}
+          ARM64: ${{ steps.publish.outputs.digest_arm64 }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          cosign verify "$IMAGE" \
-            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
-          gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" \
+          for digest in "$INDEX" "$AMD64" "$ARM64"; do
+            cosign verify "$REPO@$digest" \
+              --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+          done
+          gh attestation verify "oci://$REPO@$INDEX" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yaml" \
             --predicate-type https://slsa.dev/provenance/v1 >/dev/null
-          gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yaml" \
-            --predicate-type https://cyclonedx.org/bom >/dev/null
-          echo "Verified $IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+          for digest in "$AMD64" "$ARM64"; do
+            gh attestation verify "oci://$REPO@$digest" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yaml" \
+              --predicate-type https://cyclonedx.org/bom >/dev/null
+          done
+          { echo "Verified $REPO@$INDEX"; echo "- linux/amd64: $AMD64"; echo "- linux/arm64: $ARM64"; } | tee -a "$GITHUB_STEP_SUMMARY"

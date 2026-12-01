@@ -52,7 +52,7 @@ For each release image, `.local/security/` contains:
 | File | Contents |
 | --- | --- |
 | `*.vulnerabilities.json` | Full package inventory and vulnerability findings |
-| `*.cdx.json` | CycloneDX SBOM of the final image |
+| `*.cdx.json` | CycloneDX SBOM of the final image (one per platform for releases, e.g. `controller-arm64.cdx.json`) |
 | `*.gate.json` | Decision, image/config/archive identities, architecture, scanner/DB metadata and report/SBOM hashes |
 | `repository.secrets.json` | Redacted source secret findings |
 
@@ -89,9 +89,11 @@ A repository administrator still needs to configure required checks and branch
 protection after hosting the project. A PR can change workflow code, so review of
 those changes is part of the trust boundary.
 
-The architecture actually built on the runner is scanned: local validation uses
-arm64; GitHub's Ubuntu job builds amd64. Neither substitutes for scanning every
-platform in a future multi-platform release.
+`make security-check` scans the host's own architecture: local validation uses
+arm64, and GitHub's Ubuntu job amd64. Releases scan every published platform
+separately (below). The Dockerfiles cross-compile in a build stage that runs on
+the build host's platform (`FROM --platform=$BUILDPLATFORM`), so building
+arm64 on an amd64 runner needs no emulation.
 
 ## Signed controller release
 
@@ -100,39 +102,50 @@ pass, the `release-controller` job publishes the controller image to
 `ghcr.io/yelethe1st/aegis-controller`. Pull requests never publish and never
 get registry, OIDC or attestation permissions.
 
-1. `scripts/release/publish-image.sh` builds a single-platform image (no
-   BuildKit attestation index), runs the same Trivy gate on it, and pushes that
-   image under `sha-<12-char commit>` and `main` (or the tag name). It then reads
-   the manifest back from the registry by digest and fails unless its config
-   digest is the one the gate scanned. Every tag must resolve to that digest.
-2. `cosign sign` signs the digest keylessly on the public Sigstore instance
-   (Fulcio certificate from the job's GitHub OIDC token, Rekor log entry). No
-   key material exists to store or rotate.
-3. `actions/attest` attaches a SLSA v1 build-provenance attestation and an SBOM
-   attestation of the gate's CycloneDX file, both pushed to the registry.
-4. The job verifies all three as a consumer would, bound to this repository and
-   `ci.yaml`, and fails the release otherwise.
+1. `scripts/release/publish-image.sh` builds the image separately for
+   `linux/amd64` and `linux/arm64`, each a single image manifest (no BuildKit
+   attestation index). It runs the same Trivy gate on each platform
+   (`controller-amd64`, `controller-arm64`), pushes each as
+   `<first tag>-<arch>`, reads it back from the registry by digest and fails
+   unless its config digest is the one the gate scanned for that platform.
+2. It then publishes a multi-platform index of exactly those two manifests
+   under `sha-<12-char commit>` and `main` (or the tag name), and fails unless
+   the index lists exactly the verified manifests and every tag resolves to
+   the index digest.
+3. `cosign sign --recursive` signs the index and each platform image keylessly
+   on the public Sigstore instance (Fulcio certificate from the job's GitHub
+   OIDC token, Rekor log entry). No key material exists to store or rotate.
+4. `actions/attest` attaches a SLSA v1 build-provenance attestation to the
+   index, and each platform's CycloneDX SBOM from the gate to that platform's
+   image, all pushed to the registry.
+5. The job verifies the signatures and attestations as a consumer would, bound
+   to this repository and `ci.yaml`, and fails the release otherwise.
 
-Tags are conveniences; deploy and admit by digest. To verify a release:
+Tags are conveniences; deploy and admit by the index digest. The container
+runtime picks the platform image from the index. To verify a release:
 
 ```sh
-IMAGE=ghcr.io/yelethe1st/aegis-controller@sha256:<digest>
-cosign verify "$IMAGE" \
+INDEX=ghcr.io/yelethe1st/aegis-controller@sha256:<index digest>
+cosign verify "$INDEX" \
   --certificate-identity https://github.com/Yelethe1st/aegis/.github/workflows/ci.yaml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify "oci://$IMAGE" --repo Yelethe1st/aegis \
+gh attestation verify "oci://$INDEX" --repo Yelethe1st/aegis \
   --predicate-type https://slsa.dev/provenance/v1
-gh attestation verify "oci://$IMAGE" --repo Yelethe1st/aegis \
-  --predicate-type https://cyclonedx.org/bom
+# SBOMs are per platform: list the index, then verify a platform image.
+docker buildx imagetools inspect "$INDEX"
+gh attestation verify oci://ghcr.io/yelethe1st/aegis-controller@sha256:<platform digest> \
+  --repo Yelethe1st/aegis --predicate-type https://cyclonedx.org/bom
 ```
 
-For a tag release, the identity ends in `@refs/tags/<tag>`.
+For a tag release, the identity ends in `@refs/tags/<tag>`. Releases up to and
+including `v0.1.0` are `linux/amd64` only, with a single image manifest.
 
 ## Tenant releases
 
 Teams release through the reusable workflow
 `.github/workflows/tenant-release.yaml`, which runs the same steps as the
-controller release (gate, publish the scanned image, sign, attest, verify).
+controller release (gate each platform, publish the scanned images under a
+multi-platform index, sign, attest, verify).
 Each team has a caller workflow: `payments-release.yaml` and
 `orders-release.yaml`. They run on pushes to `main` that touch the app or the
 release tooling, or by manual dispatch, and publish
@@ -154,9 +167,7 @@ cosign verify "$IMAGE" \
 negative-control image for the e2e suite. Its job has no `id-token`
 permission, so it cannot sign.
 
-Limits: the image is linux/amd64 only (the runner's architecture, which is
-what the gate scans). A multi-platform release would need each platform gated.
-GitHub artifact attestations need a public repository on the Free plan. The Kind
+Limits: releases cover `linux/amd64` and `linux/arm64` only. GitHub artifact attestations need a public repository on the Free plan. The Kind
 lab still runs a locally built `aegis-controller:dev`. Tenant signing and signed
 admission are described under [tenant releases](#tenant-releases).
 
@@ -167,4 +178,5 @@ Official references:
 - [Sigstore cosign: signing containers](https://docs.sigstore.dev/cosign/signing/signing_with_containers/)
 - [GitHub: using artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds)
 - [SLSA provenance v1](https://slsa.dev/spec/v1.0/provenance)
+- [Docker: multi-platform builds (including cross-compilation with `BUILDPLATFORM`)](https://docs.docker.com/build/building/multi-platform/)
 - [Go release history and support policy](https://go.dev/doc/devel/release)
