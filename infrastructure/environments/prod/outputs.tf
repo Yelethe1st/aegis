@@ -1,0 +1,14 @@
+output "cluster_name" {
+  description = "aws eks update-kubeconfig --name <this>"
+  value       = module.platform.cluster_name
+}
+
+output "ecr_repository_urls" {
+  description = "Release repositories."
+  value       = module.platform.ecr_repository_urls
+}
+
+output "github_release_role_arn" {
+  description = "Role for the release workflows."
+  value       = module.platform.github_release_role_arn
+}

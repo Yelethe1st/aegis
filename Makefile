@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -110,6 +110,24 @@ gitops-publish:
 
 security-tools:
 	./scripts/security/install-trivy.sh
+
+# Terraform for the AWS foundations (infrastructure/, ADR 0011). Offline:
+# no AWS account or credentials. Formats, validates and runs the mocked
+# terraform tests of every root and module, then scans the Terraform with
+# Trivy, failing on any HIGH or CRITICAL finding without a reasoned ignore.
+TF_DIRS = infrastructure/bootstrap infrastructure/modules/platform infrastructure/environments/prod
+infra-tools:
+	./scripts/infra/install-terraform.sh
+
+infra-check: infra-tools security-tools
+	./bin/terraform fmt -check -recursive infrastructure
+	for d in $(TF_DIRS); do \
+		./bin/terraform -chdir=$$d init -backend=false -input=false -lockfile=readonly >/dev/null && \
+		./bin/terraform -chdir=$$d validate && \
+		{ [ ! -d $$d/tests ] || ./bin/terraform -chdir=$$d test; } || exit 1; \
+	done
+	./bin/trivy config --cache-dir .local/trivy-cache --skip-version-check --misconfig-scanners terraform \
+		--severity HIGH,CRITICAL --exit-code 1 infrastructure
 
 security-check:
 	python3 scripts/security/check.py all

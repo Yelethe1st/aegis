@@ -4,6 +4,10 @@
 *.tfstate.*
 .terraform/
 *.tfplan
+# Per-account Terraform settings (the *.example files are committed).
+*.tfvars
+backend.hcl
+.terraform.tfstate.lock.info
 coverage.out
 .DS_Store
 

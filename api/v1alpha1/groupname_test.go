@@ -50,7 +50,7 @@ func TestQualifiedResourceNames(t *testing.T) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "bin", ".local", "node_modules", "__pycache__":
+			case ".git", "bin", ".local", ".terraform", "node_modules", "__pycache__":
 				return filepath.SkipDir
 			}
 			return nil

@@ -1,0 +1,5 @@
+# Copy to backend.hcl (git-ignored) and fill in from the bootstrap outputs:
+#   terraform init -backend-config=backend.hcl
+bucket     = "<state_bucket output>"
+region     = "<region>"
+kms_key_id = "<state_kms_key_arn output>"

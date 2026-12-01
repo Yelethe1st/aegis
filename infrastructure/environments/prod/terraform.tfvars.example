@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+region                       = "<region, e.g. eu-west-2>"
+public_access_cidrs          = ["<your public IP>/32"]
+cluster_admin_principal_arns = ["arn:aws:iam::<account id>:role/<admin role>"]
+budget_limit_usd             = 150
+budget_alert_emails          = ["<you@example.com>"]

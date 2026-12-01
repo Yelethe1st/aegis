@@ -64,7 +64,10 @@ gh attestation verify "oci://ghcr.io/yelethe1st/aegis-controller@$digest" --repo
 
 ## The AWS milestone
 
-These changes stay in `config/overlays/eks` (or a copy of it per cluster):
+The AWS resources themselves (VPC, EKS, ECR, the release role and the budget)
+are Terraform in [infrastructure/](../infrastructure/README.md)
+([ADR 0011](adr/0011-aws-foundations.md)). These changes stay in
+`config/overlays/eks` (or a copy of it per cluster):
 
 - **ECR:** set the controller `images:` entry to the ECR repository, and patch
   the approved registry in the two image policies and the tenants'

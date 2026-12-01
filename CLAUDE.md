@@ -60,7 +60,7 @@ repo as technical debt to fix, not choices to keep.
 | Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies` (per-team signed admission in `config/tenants`; per-environment overlays in `config/overlays`), decisions in ADR 0008 and ADR 0009 |
 | Supply chain | Trivy docs (image scanning, secret scanning, SBOM); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
-| Roadmap: EKS | EKS Best Practices Guide |
+| Roadmap: EKS | EKS Best Practices Guide; Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks`; ADR 0011 |
 | Roadmap: external secrets | External Secrets Operator docs |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
@@ -108,6 +108,7 @@ make test-isolation    # two-tenant RBAC, network and quota tests
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)
+make infra-check       # Terraform fmt, validate, mocked tests, Trivy (no AWS account)
 make security-check    # Trivy gates and SBOMs
 make local-down
 ```

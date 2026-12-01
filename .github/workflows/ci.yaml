@@ -49,6 +49,17 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+  # Terraform for the AWS foundations (ADR 0011), fully offline: no AWS
+  # account, credentials or OIDC role. fmt, validate, mocked terraform tests
+  # and a Trivy misconfiguration scan.
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make infra-check
   integration:
     needs: [verify, security]
     timeout-minutes: 40
