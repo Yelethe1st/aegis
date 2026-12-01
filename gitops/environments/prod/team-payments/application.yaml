@@ -1,0 +1,9 @@
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: hello
+  namespace: team-payments
+spec:
+  image: ghcr.io/yelethe1st/aegis-payments-hello@sha256:748e138162e24893562214674fcf22ac40a8e29aa27215fca25eeeeb5c63d855
+  port: 8080
+  replicas: 1

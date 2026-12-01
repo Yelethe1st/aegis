@@ -56,7 +56,7 @@ repo as technical debt to fix, not choices to keep.
 | Workload hardening | Kubernetes docs: Pod Security Standards ("restricted" profile), Pod Security Admission, Configure a Security Context |
 | Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart) |
 | aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
-| GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options |
+| GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options. One cluster per environment, promotion by reviewed commit (ADR 0010) |
 | Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies` (per-team signed admission in `config/tenants`; per-environment overlays in `config/overlays`), decisions in ADR 0008 and ADR 0009 |
 | Supply chain | Trivy docs (image scanning, secret scanning, SBOM); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
@@ -92,7 +92,9 @@ Deliberate, documented departures from the Kubebuilder defaults are in
 image host and the manifest (not Helm) Kyverno install are recorded in
 [ADR 0008](docs/adr/0008-admission-policy.md). The workflow-name stand-in for
 per-team signing identity is recorded in
-[ADR 0009](docs/adr/0009-tenant-signing-identity.md).
+[ADR 0009](docs/adr/0009-tenant-signing-identity.md). The Kind lab's Argo CD
+reading a local Git fixture instead of GitHub is recorded in
+[ADR 0010](docs/adr/0010-environments-and-promotion.md).
 
 ## Commands
 
@@ -105,6 +107,7 @@ make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up
 make test-isolation    # two-tenant RBAC, network and quota tests
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
+make test-promotion    # GitOps promotion gate (network, full Git history)
 make security-check    # Trivy gates and SBOMs
 make local-down
 ```

@@ -10,5 +10,5 @@ kubectl --context kind-aegis apply -f deploy/argocd/git-fixture.yaml
 kubectl --context kind-aegis -n argocd rollout status deployment/aegis-git --timeout=120s
 go run ./hack/gitops-fixture seed
 go run ./hack/gitops-fixture publish
-kubectl --context kind-aegis apply -k gitops/argocd
+kubectl --context kind-aegis apply -k gitops/argocd/dev
 go run ./hack/gitops-fixture wait

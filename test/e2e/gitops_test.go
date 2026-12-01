@@ -166,8 +166,13 @@ var _ = Describe("GitOps delivery", Ordered, Label("gitops"), func() {
 	})
 
 	It("fails the sync of a commit the admission policy denies, keeping the running version, and recovers by revert", func() {
-		image := regexp.MustCompile(`(?m)^  image: .+$`)
-		Expect(image.FindString(readFile(payments))).To(Equal("  image: aegis.local/hello:dev"))
+		image := regexp.MustCompile(`(?m)^  image: (.+)$`)
+		// The running image is whatever the fixture declares: the signed
+		// release in gitops/environments/dev, or aegis.local/hello:dev in a
+		// fixture seeded before ADR 0010.
+		match := image.FindStringSubmatch(readFile(payments))
+		Expect(match).To(HaveLen(2), "no image in %s", payments)
+		running := match[1]
 		writeFile(payments, image.ReplaceAllString(readFile(payments), "  image: ghcr.io/yelethe1st/hello:v1"))
 		denied := commit("Exercise an image the admission policy denies")
 		app := utils.Applications[0]
@@ -180,8 +185,8 @@ var _ = Describe("GitOps delivery", Ordered, Label("gitops"), func() {
 			HavePrefix(denied+" Failed OutOfSync "),
 			ContainSubstring("must be pinned by digest"),
 		))
-		Expect(kubectl("-n", "team-payments", "get", "papp", "hello", "-o", "jsonpath={.spec.image}")).To(Equal("aegis.local/hello:dev"))
-		Expect(kubectl("-n", "team-payments", "get", "deployment", "hello", "-o", "jsonpath={.spec.template.spec.containers[0].image}")).To(Equal("aegis.local/hello:dev"))
+		Expect(kubectl("-n", "team-payments", "get", "papp", "hello", "-o", "jsonpath={.spec.image}")).To(Equal(running))
+		Expect(kubectl("-n", "team-payments", "get", "deployment", "hello", "-o", "jsonpath={.spec.template.spec.containers[0].image}")).To(Equal(running))
 		git("revert", "--no-edit", "HEAD")
 		waitSynced(publish(), "Healthy")
 	})

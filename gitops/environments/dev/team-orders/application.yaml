@@ -4,6 +4,6 @@ metadata:
   name: hello
   namespace: team-orders
 spec:
-  image: aegis.local/hello:dev
+  image: ghcr.io/yelethe1st/aegis-orders-hello@sha256:b659060365720b92d9dee05bb428af151081ad9703f415aa05aab15536948033
   port: 8080
   replicas: 1

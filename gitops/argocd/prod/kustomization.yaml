@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The prod cluster's Argo CD configuration (ADR 0010). It reads
+# gitops/environments/prod from the public GitHub repository, so it needs no
+# repository credential. Apply it in the prod cluster's argocd namespace, not
+# in the Kind lab, whose Argo CD reads the local fixture (gitops/argocd/dev).
+resources: [projects.json, applications.json]

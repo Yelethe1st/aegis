@@ -79,9 +79,11 @@ and verifies that generated children are not in Argo's tracked resource set.
 A declaration the [admission policy](../docs/security/admission-policy.md) denies
 never reaches the cluster. The sync for that revision fails with the policy
 message, the Application stays OutOfSync and the previous version keeps running.
-`make test-gitops` exercises this with a tag-only image. A fixture seeded before the
-policy existed declares `aegis-hello:dev`. Commit the move to `aegis.local/hello:dev`
-(matching `gitops/environments`) and publish; do not reset its history.
+`make test-gitops` exercises this with a tag-only image. A fixture seeded before
+[ADR 0010](../docs/adr/0010-environments-and-promotion.md) still declares
+`aegis.local/hello:dev` (or, older still, `aegis-hello:dev`). Copy the current
+`gitops/environments` into `.local/gitops/repo/environments`, commit and publish;
+do not reset its history.
 
 Revert Git to roll back an automated Application. An imperative cluster edit is
 self-healed, and an imperative Argo rollback would conflict with the declared Git
@@ -99,24 +101,40 @@ sample application when the corresponding Argo Application exists.
 
 For diagnosis, follow the [GitOps runbook](../docs/runbooks/gitops-not-healthy.md).
 
-## Connecting a hosted repository
+## Environments and promotion
 
-1. Commit the self-contained `gitops/environments` declarations to the chosen repo,
-   with images published to a reachable registry and pinned by digest.
-2. Update each exact `sourceRepos` URL in `argocd/projects.json`, and the matching
-   Application `repoURL`, `targetRevision` and `path` in `argocd/applications.json`.
-   Paths in a repository containing this whole project start with `gitops/`;
-   the local fixture exports only its contents, so its paths start with `environments/`.
-3. For a private repository, provision a read-only repository credential through a
-   secret-management workflow. Do not commit credentials. Configure TLS trust as
-   required; do not disable verification to make it work.
-4. Apply the reviewed projects and Applications as platform administrator. Configure
-   protected branches/required PR reviews in the Git host. Argo Core does not enforce
-   those host-side review controls itself.
+Each environment is a cluster with its own Argo CD, which syncs only its own
+folder ([ADR 0010](../docs/adr/0010-environments-and-promotion.md)):
 
-Hosted Git authentication, promotion to staging/production, ECR publication/OIDC,
-SSO and image admission remain separate roadmap milestones. This lab does not claim
-those controls are configured or verified.
+| Environment | Cluster | Declarations | Argo CD configuration and source |
+| --- | --- | --- | --- |
+| dev | the Kind lab | `environments/dev/<team>` | `argocd/dev`: the local Git fixture |
+| prod | EKS (not yet created) | `environments/prod/<team>` | `argocd/prod`: this public GitHub repository, `main` |
+
+Both environments run each team's signed release from GHCR, by digest. To
+promote a release:
+
+1. Release the team's app (its release workflow publishes and signs it), then
+   put the published index digest in `environments/dev/<team>/application.yaml`.
+2. Once it is healthy in dev, copy the same image line into
+   `environments/prod/<team>/application.yaml` in a separate, reviewed commit.
+   Roll back by reverting that commit.
+
+`make test-promotion` runs in CI and fails unless every declaration in both
+environments passes that cluster's admission policies, the team's signature
+check included (the same Kyverno policy files the clusters enforce), and every
+prod image was declared for the same team in dev first. It needs network access
+to GHCR and Sigstore, and full Git history.
+
+Prod's Argo CD reads a public repository, so it needs no repository credential.
+A private repository would need a read-only credential provisioned through a
+secret-management workflow; do not commit credentials or disable TLS
+verification. Apply `argocd/prod` as the prod cluster's administrator. Argo CD
+Core does not enforce host-side review controls: configure branch protection
+and required reviews in GitHub once there is more than one maintainer.
+
+Prod has not been synced yet: the EKS cluster is the AWS milestone. SSO and
+ECR publication remain separate roadmap items.
 
 ## Official references
 
@@ -126,3 +144,4 @@ those controls are configured or verified.
 - [Automated sync and pruning](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Custom resource health](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)
 - [Declarative setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)
+- [Kyverno CLI apply](https://kyverno.io/docs/kyverno-cli/reference/kyverno_apply/)

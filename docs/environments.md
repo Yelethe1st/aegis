@@ -3,7 +3,9 @@
 The platform's own resources are Kustomize bases. Each environment is an
 overlay that composes them, so moving Aegis to another cluster means writing
 a new overlay, not changing code. Tenant applications are not part of this:
-they come from Git through Argo CD ([gitops/](../gitops/README.md)).
+they come from Git through Argo CD ([gitops/](../gitops/README.md)), one
+environment per cluster: `gitops/environments/dev` for Kind and
+`gitops/environments/prod` for EKS ([ADR 0010](adr/0010-environments-and-promotion.md)).
 
 | Base | Contents |
 | --- | --- |

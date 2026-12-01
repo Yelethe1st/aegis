@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The Kind lab's (dev) Argo CD configuration: it reads environments/dev from
+# the local Git fixture, so the GitOps e2e suite can drive it with commits.
+# The prod cluster reads GitHub instead (gitops/argocd/prod, ADR 0010).
+resources: [projects.json, applications.json]
