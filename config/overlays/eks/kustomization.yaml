@@ -21,6 +21,6 @@ resources:
 images:
   - name: aegis-controller
     newName: ghcr.io/yelethe1st/aegis-controller
-    digest: sha256:30b096119837e17babacee1b44705475cba820c7a95fbbb038cb31ba921a6f80 # v0.1.0
+    digest: sha256:8e8fe74bc1b4c793f1e4e476307c4f7b527d93e464611c2198e4a2bb0a0de958 # v0.2.0 (linux/amd64 + linux/arm64 index)
 patches:
   - path: controller-ha.yaml
