@@ -3,4 +3,5 @@ kind: Kustomization
 resources:
   - ../crd
   - manager.yaml
+  - metrics_service.yaml
   - ../rbac

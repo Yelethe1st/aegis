@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -45,6 +45,11 @@ test-isolation:
 test-gitops:
 	$(E2E) -ginkgo.label-filter=gitops
 
+# Needs make monitoring-up. Scales the controller to zero for the incident
+# exercise, so run it on its own, not alongside another stage.
+test-observability:
+	$(E2E) -ginkgo.label-filter=observability
+
 test-e2e: test-lifecycle test-isolation gitops-up test-gitops
 
 build:
@@ -69,7 +74,7 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/overlays/kind config/overlays/eks config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
+	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
 		kubectl kustomize "$$k" && echo ---; done; \
 	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml; do \
 		cat "$$f" && echo ---; done; \
@@ -97,6 +102,24 @@ policy-tools:
 # images dev declared first. Needs network access and full Git history.
 test-promotion: policy-tools
 	./scripts/gitops/check-promotion.sh
+
+# promtool checks and unit-tests the alert rules the cluster loads: the
+# PrometheusRule's groups are extracted next to config/prometheus/tests.
+ALERT_TESTS = .local/alert-tests
+test-alerts: monitoring-tools
+	rm -rf $(ALERT_TESTS) && mkdir -p $(ALERT_TESTS) && cp config/prometheus/tests/*.yaml $(ALERT_TESTS)/
+	go run ./hack/prometheus-rules config/prometheus/rules.yaml > $(ALERT_TESTS)/rules.yaml
+	./bin/promtool check rules $(ALERT_TESTS)/rules.yaml
+	./bin/promtool test rules $(ALERT_TESTS)/*.test.yaml
+
+monitoring-tools:
+	./scripts/monitoring/install-helm.sh
+	./scripts/monitoring/install-promtool.sh
+
+# Prometheus Operator, Prometheus and Grafana in the Kind lab, plus
+# config/prometheus (ADR 0012).
+monitoring-up: monitoring-tools
+	./scripts/monitoring-up.sh
 
 install:
 	kubectl apply -k config/crd

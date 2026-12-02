@@ -1,5 +1,9 @@
 # Application not Ready
 
+The `AegisApplicationNotReady` alert fires when an application has not been
+Ready for its current spec for 15 minutes; its labels name the namespace and
+application.
+
 If Argo CD manages the declaration, also inspect its sync state using the
 [GitOps runbook](gitops-not-healthy.md). Fix desired state in Git so self-heal does
 not undo the change.

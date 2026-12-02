@@ -94,7 +94,9 @@ image host and the manifest (not Helm) Kyverno install are recorded in
 per-team signing identity is recorded in
 [ADR 0009](docs/adr/0009-tenant-signing-identity.md). The Kind lab's Argo CD
 reading a local Git fixture instead of GitHub is recorded in
-[ADR 0010](docs/adr/0010-environments-and-promotion.md).
+[ADR 0010](docs/adr/0010-environments-and-promotion.md). The lab's Helm install
+of kube-prometheus-stack and the scaffold's unverified, token-file metrics
+scrape are recorded in [ADR 0012](docs/adr/0012-observability.md).
 
 ## Commands
 
@@ -105,6 +107,8 @@ make manifests         # regenerate CRD JSON schemas; kubeconform all manifests
 make local-up          # Kind cluster, Calico, controller, sample tenants
 make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up
 make test-isolation    # two-tenant RBAC, network and quota tests
+make test-alerts       # promtool unit tests for config/prometheus rules
+make monitoring-up && make test-observability   # Prometheus, Grafana, incident exercise
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)

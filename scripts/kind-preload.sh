@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Pulls images on the host, retrying transient registry failures, and loads
 # them into the aegis Kind cluster's nodes, so Pods that use them start
-# without pulling from a registry inside the cluster. The Pods must not use
+# without pulling from a registry inside the cluster. If Docker can't export
+# the node's platform alone, each node pulls the image itself, with the same
+# retries. The Pods must not use
 # imagePullPolicy: Always (Kind docs, "Loading an image into your cluster").
 #
 # Usage: scripts/kind-preload.sh IMAGE...
@@ -28,8 +30,23 @@ for image in "$@"; do
   # pulled multi-platform image has only that platform's layers, and saving
   # the whole index fails. Docker before 28 has no --platform and saves the
   # one platform it stores.
-  docker save --platform "$platform" -o "$work/image.tar" "$image" 2>/dev/null ||
-    docker save -o "$work/image.tar" "$image"
-  kind load image-archive --name "$cluster" "$work/image.tar"
-  echo "preloaded $image ($platform)"
+  if docker save --platform "$platform" -o "$work/image.tar" "$image" 2>/dev/null ||
+    { ! docker save --help | grep -q -- --platform && docker save -o "$work/image.tar" "$image"; }; then
+    kind load image-archive --name "$cluster" "$work/image.tar"
+    echo "preloaded $image ($platform)"
+    continue
+  fi
+  # Docker 28 refuses --platform for some indexes (seen with
+  # quay.io/prometheus/prometheus), and the whole index can't be imported
+  # without every platform's layers. Pull on each node instead, with the
+  # same retries.
+  for node in $(kind get nodes --name "$cluster"); do
+    for attempt in 1 2 3 4 5; do
+      docker exec "$node" crictl pull "$image" >/dev/null && break
+      [ "$attempt" -lt 5 ] || { echo "could not pull $image on $node after $attempt attempts" >&2; exit 1; }
+      echo "pull of $image on $node failed (attempt $attempt); retrying" >&2
+      sleep $((attempt * 10))
+    done
+  done
+  echo "pulled $image on each node ($platform)"
 done

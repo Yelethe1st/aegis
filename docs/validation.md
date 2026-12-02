@@ -1,6 +1,6 @@
 # Local validation — 15 November 2026
 
-For the later Argo CD milestone, see [18 November GitOps validation](validation-gitops.md).
+For the later Argo CD milestone, see [18 November GitOps validation](validation-gitops.md); for metrics and alerts, [2 December observability validation](validation-observability.md).
 
 Environment: macOS arm64, Go 1.26.0 (module minimum 1.25), Docker 28.5.1,
 Kind 0.31.0, Kubernetes 1.35.0, Calico 3.32.0 (VXLAN), two local nodes. A separate temporary kubeconfig

@@ -1,0 +1,26 @@
+# Scrapes every controller replica over HTTPS with Prometheus's own
+# ServiceAccount token, which the controller checks with a TokenReview and a
+# SubjectAccessReview for get /metrics. As in the Kubebuilder v4 scaffold.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: aegis-controller
+spec:
+  selector:
+    matchLabels: {app: aegis-controller}
+  endpoints:
+    - port: https
+      path: /metrics
+      scheme: https
+      # aegis_platformapplication_ready's namespace label is the tenant's, not
+      # the controller's; without this Prometheus renames it to
+      # exported_namespace (kube-state-metrics' ServiceMonitor does the same).
+      honorLabels: true
+      # Deprecated in the Prometheus Operator in favour of `authorization`,
+      # which only takes a Secret; the projected token file rotates by itself.
+      bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+      tlsConfig:
+        # The controller serves a self-signed certificate unless
+        # --metrics-cert-path is set. Production: issue one with cert-manager
+        # and verify it here (ADR 0012).
+        insecureSkipVerify: true

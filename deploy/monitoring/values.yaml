@@ -1,0 +1,86 @@
+# kube-prometheus-stack values for the disposable Kind lab (make
+# monitoring-up). Only what Aegis's own monitoring needs: the Prometheus
+# Operator, one Prometheus and Grafana. Cluster component scraping, the
+# default rules, node-exporter, kube-state-metrics and Alertmanager are off
+# to keep the lab small; alerts are read from Prometheus's API (ADR 0012).
+crds:
+  enabled: true
+defaultRules:
+  create: false
+alertmanager:
+  enabled: false
+kubeStateMetrics:
+  enabled: false
+nodeExporter:
+  enabled: false
+kubeApiServer:
+  enabled: false
+kubelet:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+coreDns:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheusOperator:
+  # The admission webhook needs a certificate Job; the lab's rules are
+  # checked by promtool instead (make test-alerts).
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  serviceMonitor:
+    selfMonitor: false
+
+prometheus:
+  serviceMonitor:
+    selfMonitor: false
+  prometheusSpec:
+    retention: 1d
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+    # Only Aegis's own ServiceMonitors and rules (config/prometheus), not
+    # whatever tenants might create.
+    serviceMonitorSelector:
+      matchLabels: {app.kubernetes.io/part-of: aegis}
+    serviceMonitorNamespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: aegis-system}
+    ruleSelector:
+      matchLabels: {app.kubernetes.io/part-of: aegis}
+    ruleNamespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: aegis-system}
+    podMonitorSelector:
+      matchLabels: {app.kubernetes.io/part-of: aegis}
+    podMonitorNamespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: aegis-system}
+    probeSelector:
+      matchLabels: {app.kubernetes.io/part-of: aegis}
+    scrapeConfigSelector:
+      matchLabels: {app.kubernetes.io/part-of: aegis}
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+
+grafana:
+  enabled: true
+  defaultDashboardsEnabled: false
+  testFramework:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      # The dashboard ConfigMap ships with config/prometheus.
+      searchNamespace: [aegis-system]
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}

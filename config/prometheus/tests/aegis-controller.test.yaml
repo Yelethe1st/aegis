@@ -1,0 +1,161 @@
+# promtool unit tests for config/prometheus/rules.yaml (make test-alerts). The
+# Makefile extracts the PrometheusRule's groups to rules.yaml next to this file.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: controller down fires after 5 minutes, and only when no replica is up
+    interval: 1m
+    input_series:
+      - series: 'up{job="aegis-controller-metrics", namespace="aegis-system", instance="10.0.0.1:8443"}'
+        values: '1x5 0x20'
+      # A second replica stays up from minute 15: one healthy replica is enough.
+      - series: 'up{job="aegis-controller-metrics", namespace="aegis-system", instance="10.0.0.2:8443"}'
+        values: '_x15 1x10'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: AegisControllerDown, exp_alerts: []}
+      - {eval_time: 10m, alertname: AegisControllerDown, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisControllerDown
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No Aegis controller replica has been scraped successfully for 5 minutes.
+              description: PlatformApplications are not being reconciled; changes and self-healing are paused.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegiscontrollerdown
+      - {eval_time: 16m, alertname: AegisControllerDown, exp_alerts: []}
+
+  - name: controller down fires when the target disappears entirely (scaled to zero)
+    interval: 1m
+    input_series:
+      - series: 'up{job="aegis-controller-metrics", namespace="aegis-system", instance="10.0.0.1:8443"}'
+        values: '1x3'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: AegisControllerDown, exp_alerts: []}
+      # The series goes stale 5 minutes after its last sample (minute 3).
+      - eval_time: 14m
+        alertname: AegisControllerDown
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No Aegis controller replica has been scraped successfully for 5 minutes.
+              description: PlatformApplications are not being reconciled; changes and self-healing are paused.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegiscontrollerdown
+
+  - name: reconcile errors above 5% fire after 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="aegis-controller-metrics", controller="platformapplication", instance="a"}'
+        values: '0+1x40' # 1 error per minute
+      - series: 'controller_runtime_reconcile_total{job="aegis-controller-metrics", controller="platformapplication", instance="a", result="success"}'
+        values: '0+9x40'
+      - series: 'controller_runtime_reconcile_total{job="aegis-controller-metrics", controller="platformapplication", instance="a", result="error"}'
+        values: '0+1x40' # 10% of reconciles
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisReconcileErrorsHigh, exp_alerts: []} # pending
+      - eval_time: 30m
+        alertname: AegisReconcileErrorsHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: More than 5% of PlatformApplication reconciles are failing.
+              description: 10% of reconciles failed over the last 10 minutes.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegisreconcileerrorshigh
+
+  - name: a low error rate does not fire
+    interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="aegis-controller-metrics", controller="platformapplication", instance="a"}'
+        values: '0+1x40'
+      - series: 'controller_runtime_reconcile_total{job="aegis-controller-metrics", controller="platformapplication", instance="a", result="success"}'
+        values: '0+49x40' # 2% of reconciles fail
+      - series: 'controller_runtime_reconcile_total{job="aegis-controller-metrics", controller="platformapplication", instance="a", result="error"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: AegisReconcileErrorsHigh, exp_alerts: []}
+
+  - name: an idle controller (no reconciles) does not fire
+    interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="aegis-controller-metrics", controller="platformapplication", instance="a"}'
+        values: '0x40'
+      - series: 'controller_runtime_reconcile_total{job="aegis-controller-metrics", controller="platformapplication", instance="a", result="success"}'
+        values: '0x40'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: AegisReconcileErrorsHigh, exp_alerts: []}
+
+  - name: slow reconciles fire after 15 minutes
+    interval: 1m
+    input_series:
+      # Every reconcile takes between 5 and 10 seconds.
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="1"}', values: '0x40'}
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="5"}', values: '0x40'}
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="10"}', values: '0+10x40'}
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="+Inf"}', values: '0+10x40'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisReconcileSlow, exp_alerts: []} # pending
+      - eval_time: 30m
+        alertname: AegisReconcileSlow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: PlatformApplication reconciles are slow.
+              description: The 99th percentile reconcile took 9.95s over the last 10 minutes.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegisreconcileslow
+
+  - name: fast reconciles do not fire
+    interval: 1m
+    input_series:
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="0.1"}', values: '0+10x40'}
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="5"}', values: '0+10x40'}
+      - {series: 'controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication", le="+Inf"}', values: '0+10x40'}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: AegisReconcileSlow, exp_alerts: []}
+
+  - name: a work queue that stays deep fires
+    interval: 1m
+    input_series:
+      - {series: 'workqueue_depth{job="aegis-controller-metrics", name="platformapplication", instance="a"}', values: '25x30'}
+      - {series: 'workqueue_depth{job="aegis-controller-metrics", name="platformapplication", instance="b"}', values: '0x30'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisWorkQueueBacklog, exp_alerts: []} # pending
+      - eval_time: 16m
+        alertname: AegisWorkQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: The controller's work queue is not draining.
+              description: 25 PlatformApplications are waiting to be reconciled.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegisworkqueuebacklog
+
+  - name: a short work queue spike does not fire
+    interval: 1m
+    input_series:
+      - {series: 'workqueue_depth{job="aegis-controller-metrics", name="platformapplication", instance="a"}', values: '0x5 50x10 0x15'}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: AegisWorkQueueBacklog, exp_alerts: []}
+
+  - name: an application not Ready for 15 minutes fires, per application
+    interval: 1m
+    input_series:
+      # Both replicas report each application.
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="a", namespace="team-payments", name="hello"}', values: '0x30'}
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="b", namespace="team-payments", name="hello"}', values: '0x30'}
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="a", namespace="team-orders", name="hello"}', values: '1x30'}
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="b", namespace="team-orders", name="hello"}', values: '1x30'}
+      # Replicas can briefly disagree while one's cache catches up; any replica
+      # that sees it Ready is enough.
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="a", namespace="team-orders", name="web"}', values: '0x30'}
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="b", namespace="team-orders", name="web"}', values: '1x30'}
+      # Recovers after 10 minutes, before the alert fires.
+      - {series: 'aegis_platformapplication_ready{job="aegis-controller-metrics", instance="a", namespace="team-orders", name="api"}', values: '0x10 1x20'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisApplicationNotReady, exp_alerts: []} # pending
+      - eval_time: 20m
+        alertname: AegisApplicationNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-payments, name: hello}
+            exp_annotations:
+              summary: team-payments/hello has not been Ready for 15 minutes.
+              description: 'Run: aegisctl status --name hello --namespace team-payments --diagnose'
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/application-not-ready.md

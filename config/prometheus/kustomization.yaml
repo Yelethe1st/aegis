@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Monitoring for the Aegis controller, for clusters running the Prometheus
+# Operator (Kubebuilder's config/prometheus, plus alert rules and a Grafana
+# dashboard). Kept out of config/default so clusters without the operator's
+# CRDs can still install Aegis. The Kind lab applies it in make monitoring-up.
+namespace: aegis-system
+labels:
+  # The lab Prometheus (deploy/monitoring/values.yaml) selects on this label.
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - monitor.yaml
+  - rules.yaml
+configMapGenerator:
+  # Grafana's dashboard sidecar loads ConfigMaps with this label.
+  - name: aegis-dashboard
+    files: [aegis-controller.json=dashboards/aegis-controller.json]
+    options:
+      labels: {grafana_dashboard: "1"}
+      disableNameSuffixHash: true

@@ -1,0 +1,12 @@
+# The controller's metrics endpoint (HTTPS, port 8443). Every replica serves
+# it; config/prometheus/monitor.yaml scrapes it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: aegis-controller-metrics
+  namespace: aegis-system
+  labels: {app: aegis-controller}
+spec:
+  selector: {app: aegis-controller}
+  ports:
+    - {name: https, port: 8443, protocol: TCP, targetPort: metrics}

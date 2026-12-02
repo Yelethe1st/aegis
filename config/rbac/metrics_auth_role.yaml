@@ -1,0 +1,14 @@
+# Lets the controller check each metrics scrape with the API server: who is
+# scraping (TokenReview) and whether they may get /metrics
+# (SubjectAccessReview). As in the Kubebuilder v4 scaffold.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aegis-metrics-auth
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  - apiGroups: [authorization.k8s.io]
+    resources: [subjectaccessreviews]
+    verbs: [create]

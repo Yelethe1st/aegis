@@ -1,0 +1,61 @@
+# Alerts for the Aegis controller and the applications it runs. Unit-tested
+# with promtool (config/prometheus/tests, make test-alerts); runbooks in
+# docs/runbooks. The `for` durations are the production values.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aegis-controller
+spec:
+  groups:
+    - name: aegis-controller
+      rules:
+        - alert: AegisControllerDown
+          # absent() also fires when the target disappears, for example when
+          # the Deployment is scaled to zero.
+          expr: absent(up{job="aegis-controller-metrics", namespace="aegis-system"} == 1)
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: No Aegis controller replica has been scraped successfully for 5 minutes.
+            description: PlatformApplications are not being reconciled; changes and self-healing are paused.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegiscontrollerdown
+        - alert: AegisReconcileErrorsHigh
+          expr: |
+            sum(rate(controller_runtime_reconcile_errors_total{job="aegis-controller-metrics", controller="platformapplication"}[10m]))
+              /
+            sum(rate(controller_runtime_reconcile_total{job="aegis-controller-metrics", controller="platformapplication"}[10m]))
+              > 0.05
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: More than 5% of PlatformApplication reconciles are failing.
+            description: '{{ $value | humanizePercentage }} of reconciles failed over the last 10 minutes.'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegisreconcileerrorshigh
+        - alert: AegisReconcileSlow
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(controller_runtime_reconcile_time_seconds_bucket{job="aegis-controller-metrics", controller="platformapplication"}[10m]))
+            ) > 5
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: PlatformApplication reconciles are slow.
+            description: 'The 99th percentile reconcile took {{ $value | humanizeDuration }} over the last 10 minutes.'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegisreconcileslow
+        - alert: AegisWorkQueueBacklog
+          expr: max(workqueue_depth{job="aegis-controller-metrics", name="platformapplication"}) > 20
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: The controller's work queue is not draining.
+            description: '{{ $value }} PlatformApplications are waiting to be reconciled.'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/controller-alerts.md#aegisworkqueuebacklog
+        - alert: AegisApplicationNotReady
+          # max: every replica reports the same value from its cache.
+          expr: max by (namespace, name) (aegis_platformapplication_ready{job="aegis-controller-metrics"}) == 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.name }} has not been Ready for 15 minutes.'
+            description: 'Run: aegisctl status --name {{ $labels.name }} --namespace {{ $labels.namespace }} --diagnose'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/application-not-ready.md

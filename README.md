@@ -103,6 +103,9 @@ make test-lifecycle           # Kind e2e: mutates only the sample application
 make test-isolation           # Kind e2e: RBAC, network isolation and quotas in both tenants
 make gitops-up                # hand application declarations to Argo CD
 make test-gitops              # Kind e2e: commits, drift repair, health, revert and prune
+make test-alerts              # promtool unit tests for the controller's alert rules
+make monitoring-up            # Prometheus and Grafana in Kind (kube-prometheus-stack)
+make test-observability       # Kind e2e: scrapes, alerts, dashboard, incident exercise
 make local-down               # deletes the entire aegis Kind cluster
 ```
 
@@ -135,8 +138,10 @@ kubeconfig; never run two non-electing writers against the same applications.
   Recreate older kindnet labs before using this setup.
 - Ingress/TLS, HPA, canary fields, external secrets, databases and restore workflows
   are not yet supported. Use strict server validation to catch unknown fields.
-- The controller exposes health probes and loopback-only standard runtime metrics;
-  Prometheus/Grafana/Loki/OTel installation and alert rules are pending.
+- The controller serves health probes and metrics over authenticated HTTPS.
+  `config/prometheus` has a ServiceMonitor, alert rules and a Grafana dashboard
+  for clusters running the Prometheus Operator; see [observability](docs/observability.md).
+  Alertmanager routing, logs (Loki) and traces (OpenTelemetry) are pending.
 - Cloud resources, deployment to an existing cluster and production readiness are
   outside the verified local foundation. No benchmark or recovery figures are
   claimed without measurements.

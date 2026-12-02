@@ -1,0 +1,9 @@
+# Bind this to whatever scrapes the controller's metrics. Prometheus installs
+# such as kube-prometheus-stack usually grant get on /metrics already.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aegis-metrics-reader
+rules:
+  - nonResourceURLs: [/metrics]
+    verbs: [get]

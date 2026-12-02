@@ -27,9 +27,12 @@ spec:
         - name: controller
           image: aegis-controller:dev
           imagePullPolicy: IfNotPresent
-          args: [--leader-elect, --metrics-bind-address=127.0.0.1:8080]
+          # Metrics over HTTPS, each scrape authenticated and authorized by the
+          # API server (metrics_service.yaml, config/rbac/metrics_*.yaml).
+          args: [--leader-elect, --metrics-bind-address=:8443]
           ports:
             - {name: health, containerPort: 8081}
+            - {name: metrics, containerPort: 8443}
           readinessProbe:
             httpGet: {path: /readyz, port: health}
           livenessProbe:

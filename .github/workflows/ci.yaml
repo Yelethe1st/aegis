@@ -29,6 +29,8 @@ jobs:
       # Kyverno CLI unit tests for the tenant admission policies.
       - run: make test-policies
       - run: make test-promotion
+      # promtool unit tests for the controller's alert rules.
+      - run: make test-alerts
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -62,7 +64,7 @@ jobs:
       - run: make infra-check
   integration:
     needs: [verify, security]
-    timeout-minutes: 40
+    timeout-minutes: 55
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,6 +84,10 @@ jobs:
       # Ginkgo e2e stages; lifecycle and isolation must precede GitOps adoption.
       - run: make test-lifecycle
       - run: make test-isolation
+      # Prometheus and Grafana, then the metrics, alert and incident checks
+      # (about 10 minutes: the controller-down alert waits its full 5m).
+      - run: make monitoring-up
+      - run: make test-observability
       - run: make gitops-up
       - run: make test-gitops
       - if: failure()
@@ -96,6 +102,8 @@ jobs:
           kubectl --context kind-aegis -n argocd logs statefulset/argocd-application-controller --tail=100 || true
           kubectl --context kind-aegis -n kube-system logs -l k8s-app=calico-node --tail=50
           kubectl --context kind-aegis -n aegis-system logs deployment/aegis-controller --tail=150
+          kubectl --context kind-aegis -n monitoring logs deployment/kube-prometheus-stack-operator --tail=50 || true
+          kubectl --context kind-aegis -n monitoring logs statefulset/prometheus-kube-prometheus-stack-prometheus -c prometheus --tail=50 || true
       - if: always()
         run: make local-down
   # Publish the controller image only for pushes to main or release tags, after
