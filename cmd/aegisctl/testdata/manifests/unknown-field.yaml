@@ -5,4 +5,4 @@ metadata:
   namespace: team-payments
 spec:
   image: registry.example.com/hello:v1
-  rollout: Canary
+  exposure: Public

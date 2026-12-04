@@ -34,25 +34,17 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	if !controllerutil.ContainsFinalizer(app, Finalizer) {
 		return ctrl.Result{}, nil
 	}
+	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}}
+	if r.RolloutsAvailable {
+		owned = append(owned, newRollout(app.Name, app.Namespace))
+	}
 	pending := false
-	for _, obj := range []client.Object{&appsv1.Deployment{}, &corev1.Service{}} {
-		err := r.Get(ctx, types.NamespacedName{Name: app.Name, Namespace: app.Namespace}, obj)
-		if apierrors.IsNotFound(err) {
-			continue
-		}
+	for _, obj := range owned {
+		remaining, err := r.removeOwned(ctx, app, obj, true)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
-		if !metav1.IsControlledBy(obj, app) {
-			continue
-		}
-		pending = true
-		if obj.GetDeletionTimestamp().IsZero() {
-			uid := obj.GetUID()
-			if err := r.Delete(ctx, obj, &client.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}}); client.IgnoreNotFound(err) != nil {
-				return ctrl.Result{}, err
-			}
-		}
+		pending = pending || remaining
 	}
 	if pending {
 		return ctrl.Result{RequeueAfter: time.Second}, nil
@@ -60,4 +52,42 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	before := app.DeepCopy()
 	controllerutil.RemoveFinalizer(app, Finalizer)
 	return ctrl.Result{}, r.Patch(ctx, app, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// removeOwned looks up obj under app's name and, when remove is true and app
+// controls it, deletes it. It reports whether an object app controls still
+// exists. Foreign objects with the same name are never touched.
+func (r *ApplicationReconciler) removeOwned(ctx context.Context, app *platform.PlatformApplication, obj client.Object, remove bool) (bool, error) {
+	err := r.Get(ctx, types.NamespacedName{Name: app.Name, Namespace: app.Namespace}, obj)
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !metav1.IsControlledBy(obj, app) {
+		return false, nil
+	}
+	if remove && obj.GetDeletionTimestamp().IsZero() {
+		uid := obj.GetUID()
+		err := r.Delete(ctx, obj, &client.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+		if apierrors.IsNotFound(err) {
+			return true, nil
+		}
+		if err != nil {
+			return true, err
+		}
+		r.Recorder.Eventf(app, obj, corev1.EventTypeNormal, platform.EventReasonDeleted, platform.EventActionDelete, "Deleted %s %s", kindOf(obj), obj.GetName())
+	}
+	return true, nil
+}
+
+func kindOf(obj client.Object) string {
+	switch obj.(type) {
+	case *appsv1.Deployment:
+		return "Deployment"
+	case *corev1.Service:
+		return "Service"
+	}
+	return obj.GetObjectKind().GroupVersionKind().Kind
 }

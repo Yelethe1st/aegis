@@ -1,0 +1,31 @@
+# Scrapes /metrics on the application port of every Pod Aegis opts in
+# (platform.aegishq.dev/metrics: enabled, set when a canary has analysis), in
+# any namespace. Each tenant's NetworkPolicy admits the lab Prometheus to that
+# port only. The target's own namespace and pod labels always win
+# (honorLabels false), so an application cannot report metrics as another
+# tenant's; the application and canary hash come from Pod labels Aegis and
+# Argo Rollouts set.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: aegis-applications
+  namespace: aegis-system
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      platform.aegishq.dev/metrics: enabled
+    matchExpressions:
+      - {key: platform.aegishq.dev/application, operator: Exists}
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      # rate() over 1m needs several samples per window.
+      interval: 10s
+      honorLabels: false
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_platform_aegishq_dev_application]
+          targetLabel: application
+        - sourceLabels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+          targetLabel: rollouts_pod_template_hash

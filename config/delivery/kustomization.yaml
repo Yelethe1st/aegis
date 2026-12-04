@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Canary analysis for the Canary strategy (ADR 0013), for clusters running
+# Argo Rollouts and the Prometheus Operator: the success-rate analysis every
+# analysed canary runs, and the scrape of the application metrics it reads.
+# Kept out of config/default, like config/prometheus, so clusters without
+# those CRDs can still install Aegis. The Kind lab applies it in
+# make delivery-up.
+labels:
+  # The lab Prometheus (deploy/monitoring/values.yaml) selects on this label.
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - analysis-template.yaml
+  - application-monitor.yaml

@@ -96,7 +96,11 @@ per-team signing identity is recorded in
 reading a local Git fixture instead of GitHub is recorded in
 [ADR 0010](docs/adr/0010-environments-and-promotion.md). The lab's Helm install
 of kube-prometheus-stack and the scaffold's unverified, token-file metrics
-scrape are recorded in [ADR 0012](docs/adr/0012-observability.md).
+scrape are recorded in [ADR 0012](docs/adr/0012-observability.md). Rendering
+Rollouts as unstructured (no Go dependency on Argo Rollouts), the startup check
+that needs a controller restart after installing Argo Rollouts, and canaries
+without traffic routing are recorded in
+[ADR 0013](docs/adr/0013-progressive-delivery.md).
 
 ## Commands
 
@@ -109,6 +113,8 @@ make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up
 make test-isolation    # two-tenant RBAC, network and quota tests
 make test-alerts       # promtool unit tests for config/prometheus rules
 make monitoring-up && make test-observability   # Prometheus, Grafana, incident exercise
+make delivery-up && make test-delivery           # Argo Rollouts, canary promote/abort/revert
+make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Rollouts bump
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)

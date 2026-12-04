@@ -120,6 +120,78 @@ spec:
                       More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
                     type: object
                 type: object
+              rollout:
+                description: |-
+                  Rollout selects how a new image or spec reaches the Pods. Omitted, it
+                  is a native Deployment rolling update. See docs/progressive-delivery.md.
+                properties:
+                  canary:
+                    properties:
+                      analysis:
+                        description: |-
+                          Analysis checks the canary Pods' request success rate throughout the
+                          steps and aborts the rollout when it falls below the threshold.
+                        properties:
+                          minSuccessPercent:
+                            description: |-
+                              Minimum percentage of the canary's requests answered without a 5xx
+                              status. The application must serve the http_requests_total counter,
+                              with a code label, on /metrics at its port.
+                            format: int32
+                            maximum: 100
+                            minimum: 1
+                            type: integer
+                        required:
+                        - minSuccessPercent
+                        type: object
+                      steps:
+                        description: |-
+                          Steps the canary through increasing weights, each held for its pause
+                          before the next. After the last step the new version is promoted to
+                          every Pod. Without traffic routing, a weight is a share of the Pods,
+                          rounded to whole replicas.
+                        items:
+                          properties:
+                            pauseSeconds:
+                              description: |-
+                                How long to hold this step. Timed pauses only: a canary never waits
+                                for a manual promotion, because Git is the only way to change it.
+                              format: int32
+                              maximum: 3600
+                              minimum: 30
+                              type: integer
+                            weight:
+                              description: |-
+                                Percentage of the Pods running the new version during this step.
+                                Weights must increase from step to step; 100 is implicit at the end.
+                              format: int32
+                              maximum: 99
+                              minimum: 1
+                              type: integer
+                          required:
+                          - pauseSeconds
+                          - weight
+                          type: object
+                        maxItems: 10
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: atomic
+                    required:
+                    - steps
+                    type: object
+                  strategy:
+                    default: RollingUpdate
+                    description: RolloutStrategy names how Aegis rolls out a change
+                      to an application.
+                    enum:
+                    - RollingUpdate
+                    - Canary
+                    type: string
+                type: object
+                x-kubernetes-validations:
+                - message: canary is required with strategy Canary and allowed only
+                    with it
+                  rule: 'self.strategy == ''Canary'' ? has(self.canary) : !has(self.canary)'
             required:
             - image
             type: object

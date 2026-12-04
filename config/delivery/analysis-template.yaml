@@ -1,0 +1,40 @@
+# The analysis that gates each step of an analysed canary: after a step's
+# pause, Argo Rollouts runs it inline and moves to the next weight only if it
+# passes, otherwise it aborts the rollout (internal/controller/canary.go
+# passes the args). It measures the canary Pods only, by their
+# rollouts-pod-template-hash, over the last minute.
+#
+# The query returns 1 when the canary's share of non-5xx requests meets the
+# threshold and 0 otherwise, including when the canary answered no requests
+# at all (0/0): without evidence the canary is not promoted. One measurement
+# per gate and no failure tolerated. An empty result (no series scraped yet)
+# is a measurement error, retried every 15s; four in a row fail the gate.
+apiVersion: argoproj.io/v1alpha1
+kind: ClusterAnalysisTemplate
+metadata:
+  name: aegis-success-rate
+spec:
+  args:
+    - name: namespace
+    - name: application
+    - name: canary-hash
+    - name: min-success-ratio
+  metrics:
+    - name: success-rate
+      count: 1
+      interval: 15s
+      failureLimit: 0
+      consecutiveErrorLimit: 4
+      successCondition: result[0] == 1
+      provider:
+        prometheus:
+          # The Kind lab's Prometheus (make monitoring-up). Another cluster
+          # patches this address in its overlay.
+          address: http://prometheus-operated.monitoring.svc:9090
+          timeout: 20
+          query: |
+            (
+              sum(rate(http_requests_total{namespace="{{args.namespace}}",application="{{args.application}}",rollouts_pod_template_hash="{{args.canary-hash}}",code!~"5.."}[1m]))
+              /
+              sum(rate(http_requests_total{namespace="{{args.namespace}}",application="{{args.application}}",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
+            ) >= bool {{args.min-success-ratio}}

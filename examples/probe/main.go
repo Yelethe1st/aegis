@@ -22,9 +22,15 @@ func run(args []string) error {
 		return nil
 	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET")
+		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp|load} TARGET")
 	}
 	mode, target := args[0], args[1]
+	if mode == "load" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		load(ctx, target)
+		return nil
+	}
 	if mode == "dns-udp" || mode == "dns-tcp" {
 		network := "udp"
 		if mode == "dns-tcp" {
@@ -80,6 +86,42 @@ func run(args []string) error {
 	fmt.Printf("PASS reachable %s\n", target)
 	return nil
 }
+
+// load sends a steady stream of requests to target until ctx ends, printing
+// cumulative counts once a second as "ok=N failed=M": failed counts both
+// error statuses and requests that got no response. The canary exercise
+// reads these lines to measure what callers saw.
+func load(ctx context.Context, target string) {
+	c := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	var ok, failed uint64
+	request := time.NewTicker(50 * time.Millisecond)
+	defer request.Stop()
+	report := time.NewTicker(time.Second)
+	defer report.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			fmt.Printf("ok=%d failed=%d\n", ok, failed)
+			return
+		case <-report.C:
+			fmt.Printf("ok=%d failed=%d\n", ok, failed)
+		case <-request.C:
+			response, err := c.Get(target)
+			if err != nil {
+				failed++
+				continue
+			}
+			_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 1024))
+			response.Body.Close()
+			if response.StatusCode == http.StatusOK {
+				ok++
+			} else {
+				failed++
+			}
+		}
+	}
+}
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)

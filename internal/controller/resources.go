@@ -17,6 +17,9 @@ const (
 	portName      = "http"
 	// workloadUID is the non-root user every application container runs as.
 	workloadUID int64 = 10001
+	// preStopSleepSeconds is well inside the default 30s termination grace
+	// period, leaving the application time to drain after SIGTERM.
+	preStopSleepSeconds int64 = 5
 )
 
 // mutateDeployment sets the fields Aegis owns on dep. It edits dep in place
@@ -31,16 +34,42 @@ func mutateDeployment(dep *appsv1.Deployment, app *platform.PlatformApplication)
 	dep.Labels[platform.ApplicationLabel] = app.Name
 	dep.Spec.Replicas = app.Spec.Replicas
 	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: labels}
-	dep.Spec.Template.Labels = labels
+	dep.Spec.Template.Labels = podLabels(app)
 
 	pod := &dep.Spec.Template.Spec
+	hardenPod(pod)
+	pod.Containers = []corev1.Container{appContainer(app)}
+}
+
+// podTemplate is the Pod template a Rollout runs: the same hardened Pod as
+// the Deployment's, built from scratch because a Rollout is unstructured.
+func podTemplate(app *platform.PlatformApplication) corev1.PodTemplateSpec {
+	t := corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: podLabels(app)}}
+	hardenPod(&t.Spec)
+	t.Spec.Containers = []corev1.Container{appContainer(app)}
+	return t
+}
+
+// hardenPod sets the Pod-level fields of the Pod Security "restricted"
+// profile Aegis enforces on every workload.
+func hardenPod(pod *corev1.PodSpec) {
 	pod.AutomountServiceAccountToken = ptr.To(false)
 	pod.SecurityContext = &corev1.PodSecurityContext{
 		RunAsNonRoot:   ptr.To(true),
 		RunAsUser:      ptr.To(workloadUID),
 		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 	}
-	pod.Containers = []corev1.Container{appContainer(app)}
+}
+
+// podLabels are the selector labels plus, for an application whose canary
+// is analysed, the label that opts its Pods into the platform's metrics
+// scrape (config/delivery).
+func podLabels(app *platform.PlatformApplication) map[string]string {
+	labels := selectorLabels(app)
+	if c := app.Spec.CanarySpec(); c != nil && c.Analysis != nil {
+		labels[platform.MetricsLabel] = platform.MetricsLabelEnabled
+	}
+	return labels
 }
 
 func appContainer(app *platform.PlatformApplication) corev1.Container {
@@ -64,6 +93,10 @@ func appContainer(app *platform.PlatformApplication) corev1.Container {
 		},
 		ReadinessProbe: tcpProbe(app.Spec.Port),
 		LivenessProbe:  tcpProbe(app.Spec.Port),
+		// Keep serving for a few seconds after the Pod starts terminating, so
+		// Service endpoints stop routing to it before the container gets
+		// SIGTERM. The kubelet's sleep action needs no binary in the image.
+		Lifecycle: &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: preStopSleepSeconds}}},
 	}
 }
 

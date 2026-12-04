@@ -118,15 +118,26 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 		}
 		Eventually(attempt).WithTimeout(35*time.Second).WithPolling(time.Second).Should(Succeed(), "%s %s %s", ns, mode, target)
 	}
+	// access asks the API server's RBAC authorizer, through a
+	// SubjectAccessReview, whether actor may perform verb on resource
+	// ("name[.group][/subresource]", the group spelled out: unlike kubectl
+	// there is no discovery, so a wrong group would be denied vacuously) in ns. Unlike kubectl auth can-i it
+	// answers for kinds the cluster does not serve yet, such as Argo
+	// Rollouts' before make delivery-up.
 	access := func(actor, ns, verb, resource string, allowed bool) {
 		GinkgoHelper()
-		res := tryKubectl("auth", "can-i", verb, resource, "-n", ns, "--as", actor)
-		want, code := "no", 1
-		if allowed {
-			want, code = "yes", 0
+		resource, subresource, _ := strings.Cut(resource, "/")
+		name, group, _ := strings.Cut(resource, ".")
+		review := map[string]any{
+			"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview",
+			"spec": map[string]any{"user": actor, "resourceAttributes": map[string]string{
+				"namespace": ns, "verb": verb, "group": group, "resource": name, "subresource": subresource,
+			}},
 		}
-		Expect(strings.TrimSpace(res.Stdout)).To(Equal(want), "%s %s %s in %s: %s", actor, verb, resource, ns, res.Stderr)
-		Expect(res.ExitCode).To(Equal(code))
+		res, err := utils.KubectlStdin(toJSON(review), "create", "-f", "-", "-o", "jsonpath={.status.allowed}")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Err()).NotTo(HaveOccurred())
+		Expect(strings.TrimSpace(res.Stdout) == "true").To(Equal(allowed), "%s %s %s in %s", actor, verb, resource, ns)
 	}
 	developer := func(ns string) string { return "system:serviceaccount:" + ns + ":developer" }
 
@@ -201,12 +212,23 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 		It(fmt.Sprintf("isolates %s from %s with RBAC and independent ingress/egress policy", src, dst), func() {
 			actor := developer(src)
 			By("limiting the developer to its own tenant's declarations")
-			access(actor, src, "create", "platformapplications", true)
+			access(actor, src, "create", "platformapplications.platform.aegishq.dev", true)
 			access(actor, src, "list", "events", true) // the controller's Events about its applications
-			for _, vr := range [][2]string{{"create", "platformapplications"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"}} {
+			// Canary progress and analysis results, read-only (ADR 0013).
+			access(actor, src, "get", "rollouts.argoproj.io", true)
+			access(actor, src, "list", "analysisruns.argoproj.io", true)
+			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"},
+				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}} {
 				access(actor, dst, vr[0], vr[1], false)
 			}
-			for _, vr := range [][2]string{{"create", "deployments"}, {"patch", "networkpolicies"}, {"patch", "resourcequotas"}, {"create", "rolebindings"}, {"get", "secrets"},
+			// Aegis writes the Rollout and Argo Rollouts the AnalysisRuns: a
+			// tenant that could create either could run its own queries
+			// against the shared Prometheus, or promote past a failed gate.
+			for _, vr := range [][2]string{{"patch", "rollouts.argoproj.io"}, {"update", "rollouts.argoproj.io/status"}, {"create", "analysisruns.argoproj.io"},
+				{"create", "analysistemplates.argoproj.io"}, {"create", "clusteranalysistemplates.argoproj.io"}, {"create", "experiments.argoproj.io"}} {
+				access(actor, src, vr[0], vr[1], false)
+			}
+			for _, vr := range [][2]string{{"create", "deployments.apps"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
 				// Tenants cannot exempt themselves from the admission policy.
 				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"}} {
 				access(actor, src, vr[0], vr[1], false)

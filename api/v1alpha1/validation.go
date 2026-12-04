@@ -32,6 +32,18 @@ func (a *PlatformApplication) Default() {
 			a.Spec.Resources.Limits[k] = resource.MustParse(v)
 		}
 	}
+	if a.Spec.Rollout != nil && a.Spec.Rollout.Strategy == "" {
+		a.Spec.Rollout.Strategy = RolloutStrategyRollingUpdate
+	}
+}
+
+// CanarySpec returns the canary settings when the application uses the Canary
+// strategy, and nil for a rolling update.
+func (s *PlatformApplicationSpec) CanarySpec() *CanarySpec {
+	if s.Rollout == nil || s.Rollout.Strategy != RolloutStrategyCanary {
+		return nil
+	}
+	return s.Rollout.Canary
 }
 
 func (a *PlatformApplication) Validate() error {
@@ -64,6 +76,49 @@ func (a *PlatformApplication) Validate() error {
 		if limit, ok := a.Spec.Resources.Limits[k]; ok && req.Cmp(limit) > 0 {
 			return fmt.Errorf("%s request exceeds limit", k)
 		}
+	}
+	if a.Spec.Rollout != nil {
+		return a.Spec.Rollout.validate()
+	}
+	return nil
+}
+
+// validate repeats the CRD's rollout rules, for aegisctl validate and for
+// clients that skip the schema, and adds the one CEL cannot express simply:
+// weights that increase from step to step.
+func (r *RolloutSpec) validate() error {
+	switch r.Strategy {
+	case "", RolloutStrategyRollingUpdate:
+		if r.Canary != nil {
+			return fmt.Errorf("rollout.canary is allowed only with strategy Canary")
+		}
+		return nil
+	case RolloutStrategyCanary:
+	default:
+		return fmt.Errorf("rollout.strategy must be RollingUpdate or Canary")
+	}
+	c := r.Canary
+	if c == nil {
+		return fmt.Errorf("rollout.canary is required with strategy Canary")
+	}
+	if len(c.Steps) < 1 || len(c.Steps) > 10 {
+		return fmt.Errorf("rollout.canary.steps must have between 1 and 10 steps")
+	}
+	previous := int32(0)
+	for i, step := range c.Steps {
+		if step.Weight < 1 || step.Weight > 99 {
+			return fmt.Errorf("rollout.canary.steps[%d].weight must be between 1 and 99", i)
+		}
+		if step.Weight <= previous {
+			return fmt.Errorf("rollout.canary.steps[%d].weight must be greater than the previous step's", i)
+		}
+		previous = step.Weight
+		if step.PauseSeconds < 30 || step.PauseSeconds > 3600 {
+			return fmt.Errorf("rollout.canary.steps[%d].pauseSeconds must be between 30 and 3600", i)
+		}
+	}
+	if a := c.Analysis; a != nil && (a.MinSuccessPercent < 1 || a.MinSuccessPercent > 100) {
+		return fmt.Errorf("rollout.canary.analysis.minSuccessPercent must be between 1 and 100")
 	}
 	return nil
 }

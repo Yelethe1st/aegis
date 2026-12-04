@@ -18,9 +18,11 @@ const (
 const (
 	EventReasonCreated = "Created"
 	EventReasonUpdated = "Updated"
+	EventReasonDeleted = "Deleted"
 
 	EventActionCreate    = "Create"
 	EventActionUpdate    = "Update"
+	EventActionDelete    = "Delete"
 	EventActionReconcile = "Reconcile"
 )
 
@@ -28,6 +30,14 @@ const (
 // Pods, and selects them for the Service; `aegisctl status --diagnose` uses it
 // to find the Pods.
 const ApplicationLabel = GroupName + "/application"
+
+// MetricsLabel, set to MetricsLabelEnabled on an application's Pods, opts
+// them into the platform's Prometheus scrape of /metrics on the application
+// port. Aegis sets it when the canary has analysis, which reads those metrics.
+const (
+	MetricsLabel        = GroupName + "/metrics"
+	MetricsLabelEnabled = "enabled"
+)
 
 // TenantLabel marks a namespace as an Aegis tenant; its value is the team.
 // The admission policies in config/policies select namespaces by it.

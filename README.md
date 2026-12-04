@@ -5,11 +5,13 @@ A Kubernetes-native internal developer platform built on
 and [controllers](https://kubernetes.io/docs/concepts/architecture/controller/),
 as described in the official Kubernetes documentation.
 Developers declare a `PlatformApplication`; a Go controller converges a hardened
-Deployment and ClusterIP Service in the same namespace.
+Deployment (or, for a canary, an Argo Rollouts Rollout) and ClusterIP Service in
+the same namespace.
 
 This repository implements the **local control plane, tenant isolation and GitOps
-workflow**. AWS/EKS, hosted Git integration, external secrets, full observability
-and progressive delivery remain subsequent milestones. See the complete
+workflow**. Controller metrics and alerts and analysed canary delivery run in the Kind lab.
+AWS/EKS, hosted Git integration, external secrets and traffic-routed canaries
+remain subsequent milestones. See the complete
 [implementation roadmap](docs/roadmap.md). The platform is deployed through
 per-environment Kustomize overlays: see [environments](docs/environments.md).
 
@@ -106,6 +108,8 @@ make test-gitops              # Kind e2e: commits, drift repair, health, revert 
 make test-alerts              # promtool unit tests for the controller's alert rules
 make monitoring-up            # Prometheus and Grafana in Kind (kube-prometheus-stack)
 make test-observability       # Kind e2e: scrapes, alerts, dashboard, incident exercise
+make delivery-up              # Argo Rollouts and canary analysis in Kind (after monitoring-up)
+make test-delivery            # Kind e2e: canary promotion, abort, revert and strategy switches
 make local-down               # deletes the entire aegis Kind cluster
 ```
 
@@ -125,19 +129,23 @@ kubeconfig; never run two non-electing writers against the same applications.
 ## Contract and limitations
 
 - API: `platform.aegishq.dev/v1alpha1`, namespaced `PlatformApplication` (`papp`).
-  Fields: `image`, `port` (default 8080), `replicas` (default 1, range 0–100), and
-  CPU/memory `resources`. Defaults: requests 100m/64Mi, limits 500m/128Mi.
-- Generated workloads use native rolling updates and TCP probes. A Ready condition
-  means the desired Deployment revision has its requested available replicas; it
-  does not establish application correctness or an SLO. Zero replicas is valid.
+  Fields: `image`, `port` (default 8080), `replicas` (default 1, range 0–100),
+  CPU/memory `resources` and `rollout`. Defaults: requests 100m/64Mi, limits 500m/128Mi.
+- Generated workloads use native rolling updates, TCP probes and a 5-second
+  `preStop` delay so endpoints drain before SIGTERM, or with
+  `rollout.strategy: Canary` an Argo Rollouts canary whose steps can be gated on
+  the canary's request success rate in Prometheus; see
+  [canary delivery](docs/progressive-delivery.md). A Ready condition means the
+  desired revision has its requested available replicas; it does not establish
+  application correctness or an SLO. Zero replicas is valid.
 - Aegis refuses to adopt same-name resources owned by someone else. Managed
   resources stay in the CR namespace. The controller is trusted across namespaces.
 - Kind runs pinned Calico with enforced tenant NetworkPolicies. The isolation suite
   tests cross-node DNS, allowed/blocked HTTP, developer RBAC and quota rejection.
   See [tenant isolation](docs/security/tenant-isolation.md) for scope and limits.
   Recreate older kindnet labs before using this setup.
-- Ingress/TLS, HPA, canary fields, external secrets, databases and restore workflows
-  are not yet supported. Use strict server validation to catch unknown fields.
+- Ingress/TLS, canary traffic routing, HPA, external secrets, databases and restore
+  workflows are not yet supported. Use strict server validation to catch unknown fields.
 - The controller serves health probes and metrics over authenticated HTTPS.
   `config/prometheus` has a ServiceMonitor, alert rules and a Grafana dashboard
   for clusters running the Prometheus Operator; see [observability](docs/observability.md).

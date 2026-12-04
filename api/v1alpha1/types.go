@@ -36,6 +36,69 @@ type PlatformApplicationSpec struct {
 	// +kubebuilder:validation:Maximum=100
 	Replicas  *int32                      `json:"replicas,omitempty"`
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+	// Rollout selects how a new image or spec reaches the Pods. Omitted, it
+	// is a native Deployment rolling update. See docs/progressive-delivery.md.
+	// +optional
+	Rollout *RolloutSpec `json:"rollout,omitempty"`
+}
+
+// RolloutStrategy names how Aegis rolls out a change to an application.
+// +kubebuilder:validation:Enum=RollingUpdate;Canary
+type RolloutStrategy string
+
+const (
+	// RolloutStrategyRollingUpdate is a native Deployment rolling update.
+	RolloutStrategyRollingUpdate RolloutStrategy = "RollingUpdate"
+	// RolloutStrategyCanary is an Argo Rollouts canary: the new version takes
+	// a growing share of the Pods, step by step, and is aborted if analysis
+	// fails. It needs Argo Rollouts in the cluster (ADR 0013).
+	RolloutStrategyCanary RolloutStrategy = "Canary"
+)
+
+// +kubebuilder:validation:XValidation:rule="self.strategy == 'Canary' ? has(self.canary) : !has(self.canary)",message="canary is required with strategy Canary and allowed only with it"
+type RolloutSpec struct {
+	// +kubebuilder:default=RollingUpdate
+	// +optional
+	Strategy RolloutStrategy `json:"strategy,omitempty"`
+	// +optional
+	Canary *CanarySpec `json:"canary,omitempty"`
+}
+
+type CanarySpec struct {
+	// Steps the canary through increasing weights, each held for its pause
+	// before the next. After the last step the new version is promoted to
+	// every Pod. Without traffic routing, a weight is a share of the Pods,
+	// rounded to whole replicas.
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=10
+	// +listType=atomic
+	Steps []CanaryStep `json:"steps"`
+	// Analysis checks the canary Pods' request success rate throughout the
+	// steps and aborts the rollout when it falls below the threshold.
+	// +optional
+	Analysis *CanaryAnalysis `json:"analysis,omitempty"`
+}
+
+type CanaryStep struct {
+	// Percentage of the Pods running the new version during this step.
+	// Weights must increase from step to step; 100 is implicit at the end.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=99
+	Weight int32 `json:"weight"`
+	// How long to hold this step. Timed pauses only: a canary never waits
+	// for a manual promotion, because Git is the only way to change it.
+	// +kubebuilder:validation:Minimum=30
+	// +kubebuilder:validation:Maximum=3600
+	PauseSeconds int32 `json:"pauseSeconds"`
+}
+
+type CanaryAnalysis struct {
+	// Minimum percentage of the canary's requests answered without a 5xx
+	// status. The application must serve the http_requests_total counter,
+	// with a code label, on /metrics at its port.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	MinSuccessPercent int32 `json:"minSuccessPercent"`
 }
 
 type PlatformApplicationStatus struct {

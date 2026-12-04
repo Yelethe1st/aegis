@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+rejected by shared validation: rollout.canary.steps[1].weight must be greater than the previous step's

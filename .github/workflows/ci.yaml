@@ -64,7 +64,7 @@ jobs:
       - run: make infra-check
   integration:
     needs: [verify, security]
-    timeout-minutes: 55
+    timeout-minutes: 70
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,6 +88,10 @@ jobs:
       # (about 10 minutes: the controller-down alert waits its full 5m).
       - run: make monitoring-up
       - run: make test-observability
+      # Argo Rollouts and the canary exercise, which reads the lab Prometheus
+      # (about 6 minutes).
+      - run: make delivery-up
+      - run: make test-delivery
       - run: make gitops-up
       - run: make test-gitops
       - if: failure()
@@ -104,6 +108,8 @@ jobs:
           kubectl --context kind-aegis -n aegis-system logs deployment/aegis-controller --tail=150
           kubectl --context kind-aegis -n monitoring logs deployment/kube-prometheus-stack-operator --tail=50 || true
           kubectl --context kind-aegis -n monitoring logs statefulset/prometheus-kube-prometheus-stack-prometheus -c prometheus --tail=50 || true
+          kubectl --context kind-aegis get rollouts.argoproj.io,analysisruns.argoproj.io -A -o yaml || true
+          kubectl --context kind-aegis -n argo-rollouts logs deployment/argo-rollouts --tail=100 || true
       - if: always()
         run: make local-down
   # Publish the controller image only for pushes to main or release tags, after

@@ -21,7 +21,7 @@ const maxEvents = 10
 
 // diagnostics explains why an application is not Ready from what a tenant
 // developer may read: the application's Pods and the Events about it, its
-// Deployment, ReplicaSets and Pods.
+// Deployment or Rollout, ReplicaSets and Pods.
 type diagnostics struct {
 	Pods   []podDiagnosis `json:"pods"`
 	Events []eventSummary `json:"events"`
@@ -82,14 +82,16 @@ func diagnose(name string, pods []corev1.Pod, events []corev1.Event) *diagnostic
 	return d
 }
 
-// related reports whether an Event concerns the application, its Deployment,
-// one of its ReplicaSets, or one of its current Pods. ReplicaSets are matched
-// by the Deployment controller's naming, "<deployment>-<pod-template-hash>",
+// related reports whether an Event concerns the application, its Deployment
+// or Rollout (Argo Rollouts records canary steps, failed analysis and aborts
+// on the Rollout), one of its ReplicaSets, or one of its current Pods.
+// ReplicaSets are matched by the Deployment and Rollout controllers' naming,
+// "<workload>-<pod-template-hash>",
 // where the hash has no dashes; tenants cannot list ReplicaSets, and a
 // ReplicaSet that cannot create Pods (quota) has no Pods to follow.
 func related(name string, pods map[string]bool, o corev1.ObjectReference) bool {
 	switch o.Kind {
-	case "PlatformApplication", "Deployment":
+	case "PlatformApplication", "Deployment", "Rollout":
 		return o.Name == name
 	case "ReplicaSet":
 		hash, ok := strings.CutPrefix(o.Name, name+"-")

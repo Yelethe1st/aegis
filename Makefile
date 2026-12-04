@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -50,6 +50,11 @@ test-gitops:
 test-observability:
 	$(E2E) -ginkgo.label-filter=observability
 
+# Needs make delivery-up. Rolls canaries out in team-payments, including a
+# deliberately failing release, and switches strategies; run it on its own.
+test-delivery:
+	$(E2E) -ginkgo.label-filter=delivery
+
 test-e2e: test-lifecycle test-isolation gitops-up test-gitops
 
 build:
@@ -74,7 +79,7 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
+	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/delivery config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
 		kubectl kustomize "$$k" && echo ---; done; \
 	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml; do \
 		cat "$$f" && echo ---; done; \
@@ -120,6 +125,16 @@ monitoring-tools:
 # config/prometheus (ADR 0012).
 monitoring-up: monitoring-tools
 	./scripts/monitoring-up.sh
+
+# Argo Rollouts and the canary analysis in the Kind lab (ADR 0013). Needs
+# make monitoring-up.
+delivery-up:
+	./scripts/delivery-up.sh
+
+# Refresh the Argo Rollouts CRD the envtest suite loads, after bumping
+# deploy/argo-rollouts/release.env.
+update-test-crds:
+	./hack/argo-rollouts-crd/update.sh
 
 install:
 	kubectl apply -k config/crd

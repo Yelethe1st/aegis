@@ -20,12 +20,12 @@ do not establish production readiness. See [validation evidence](validation.md).
 | Policy | Schema/runtime validation, pod security, Trivy scan denial, Kyverno admission policy (approved registry and digest-pinned images, denied in both tenants and in the Argo CD sync path), signed admission per team (keyless Cosign from the tenant release workflow, checked against real GHCR releases in e2e, on Pods and at the `PlatformApplication` itself; ADR 0009) | Per-team repositories, production admission policies, runtime security |
 | Tenancy | Two tenants, quotas, LimitRange, RBAC and executable network/admission tests | Noisy-neighbour load experiment; onboarding lifecycle |
 | Control plane | Create/update/delete, ownership, finalizer, conditions, Events, retries, leader election, RBAC generated from markers; unit tests for conflict, transient write and read failures | Scale benchmarks, rate-limiter tuning and `v1alpha1` → `v1beta1` migration with a conversion webhook |
-| Delivery | Native Deployment rolling updates | Argo Rollouts canary analysis, traffic routing and measured abort/recovery |
+| Delivery | Native Deployment rolling updates, or per application an Argo Rollouts canary (`spec.rollout`) with timed steps, each gated by a Prometheus success-rate analysis; abort on failed analysis or progress deadline; recovery by Git revert; strategy switches without downtime; a `preStop` delay on every generated Pod. Kind e2e under load measures promotion, abort, revert and request failures (ADR 0013) | Traffic routing (Gateway API), Argo Rollouts on EKS, latency analysis |
 | Scaling | Manual replicas, bounded resources | HPA, 10/50/100 app measurements, KEDA and Karpenter |
 | Data | Not implemented | PostgreSQL/migrations/secrets, persistence, backup integrity |
 | Recovery | Stateless controller/Service lifecycle exercise | Node/API outage, Velero and database restore, measured RPO/RTO, chaos tooling |
 | Mesh | Retained backlog | Istio/mTLS, gateway/orders/payments, latency injection and retry-budget study |
-| Developer experience | Cobra CLI: render, two-layer validate, read-only status with generation-aware readiness and Pod/Event diagnostics, verified live as a tenant developer; shell completion | Safe GitOps updates (open a reviewed change instead of hand-editing YAML), templates, SSO and optional Backstage |
+| Developer experience | Cobra CLI: render, two-layer validate (canary settings included), read-only status with generation-aware readiness and Pod/Event (including Rollout) diagnostics, verified live as a tenant developer; shell completion | Safe GitOps updates (open a reviewed change instead of hand-editing YAML), templates, SSO and optional Backstage |
 | FinOps | No cloud resources created | Budgets, teardown verification, OpenCost/Kubecost and measured attribution |
 | Advanced operations | Retained backlog | ApplicationSet/multi-cluster, upgrade/drift exercises and runtime/eBPF tooling |
 

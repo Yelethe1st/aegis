@@ -28,13 +28,15 @@ not undo the change.
    LimitRange rejected the Pods; `--diagnose` shows it even when no Pods exist.
    Check image pulls, quota, resource pressure, non-root/read-only compatibility,
    port and probe failures. Correct the source declaration or revert its Git change.
+   For an application with `rollout.strategy: Canary`, `RolloutFailed` means the
+   canary was aborted: follow the [canary runbook](canary-failed.md).
 5. Inspect the controller:
    `kubectl -n aegis-system logs deployment/aegis-controller --tail=100`.
    A `forbidden` error means the controller's generated ClusterRole lacks a
    permission: add a `+kubebuilder:rbac` marker and run `make generate`.
-   Health endpoints are on port 8081; controller-runtime metrics bind to loopback
-   port 8080 and can be reached with an administrator port-forward. Remote
-   Prometheus scraping and authentication are not configured yet.
+   Health endpoints are on port 8081. Metrics are served over authenticated HTTPS
+   on port 8443 and scraped by Prometheus where `config/prometheus` is installed
+   ([observability](../observability.md)).
 6. A stuck deletion can mean an API/RBAC failure or a child finalizer. Inspect owned
    objects and logs. Removing Aegis's finalizer manually can orphan resources; first
    verify cleanup and document any administrator intervention.

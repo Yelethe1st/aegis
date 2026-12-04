@@ -24,8 +24,9 @@ import (
 // subresource, finalizers and owner references.
 //
 // envtest runs no controllers: there is no garbage collector, Deployment
-// controller or namespace controller. Specs write Deployment status
-// themselves, and garbage-collection assertions live in test/e2e.
+// controller, Argo Rollouts controller or namespace controller. Specs write
+// Deployment and Rollout status themselves, and garbage-collection
+// assertions live in test/e2e.
 
 var (
 	ctx       context.Context
@@ -48,7 +49,12 @@ var _ = BeforeSuite(func() {
 
 	By("bootstrapping test environment")
 	testEnv = &envtest.Environment{
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "platform.aegishq.dev_platformapplications.yaml")},
+		CRDDirectoryPaths: []string{
+			filepath.Join("..", "..", "config", "crd", "platform.aegishq.dev_platformapplications.yaml"),
+			// The pinned Argo Rollouts release's Rollout CRD, so the Rollouts
+			// Aegis writes for the Canary strategy meet its real schema.
+			filepath.Join("..", "..", "test", "crds", "argo-rollouts", "rollouts.argoproj.io.yaml"),
+		},
 		ErrorIfCRDPathMissing: true,
 	}
 	// Lets IDEs run the suite without KUBEBUILDER_ASSETS once

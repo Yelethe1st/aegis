@@ -1,0 +1,16 @@
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: hello
+  namespace: team-payments
+spec:
+  image: registry.example.com/hello:v1
+  replicas: 4
+  rollout:
+    strategy: Canary
+    canary:
+      steps:
+        - {weight: 25, pauseSeconds: 60}
+        - {weight: 50, pauseSeconds: 60}
+      analysis:
+        minSuccessPercent: 95

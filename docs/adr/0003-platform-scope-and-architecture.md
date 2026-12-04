@@ -105,7 +105,9 @@ Policies      HPA/Services   Managed lifecycle/finalizers
 ### Target API
 
 The intended contract grows beyond today's fields. This example is
-illustrative; `exposure`, `autoscaling` and `rollout` are not implemented:
+illustrative; `exposure` and `autoscaling` are not implemented, and `rollout`
+is implemented with a different shape
+([ADR 0013](0013-progressive-delivery.md)):
 
 ```yaml
 apiVersion: platform.aegishq.dev/v1alpha1

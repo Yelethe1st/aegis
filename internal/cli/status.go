@@ -74,8 +74,8 @@ func newStatusCommand() *cobra.Command {
 		Long: "Status reads one PlatformApplication and reports Ready only when its status reflects the\n" +
 			"current generation. It performs a single GET and never modifies the cluster.\n\n" +
 			"--diagnose also lists the application's Pods (with any waiting or terminated container\n" +
-			"reason) and the recent Events about the application, its Deployment, ReplicaSets and\n" +
-			"Pods: two more namespaced, read-only LIST requests.",
+			"reason) and the recent Events about the application, its Deployment or Rollout,\n" +
+			"ReplicaSets and Pods: two more namespaced, read-only LIST requests.",
 		Example: `  aegisctl status --name hello --namespace team-payments --context kind-aegis
   aegisctl status --name hello --namespace team-payments --output json --require-ready
   aegisctl status --name hello --namespace team-payments --diagnose`,

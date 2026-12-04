@@ -36,6 +36,15 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from: [{podSelector: {}}]
+    # The platform Prometheus scrapes applications whose canary is analysed
+    # (config/delivery), on the application port only. ADR 0013.
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}
+      ports:
+        - {protocol: TCP, port: http}
   egress:
     - to: [{podSelector: {}}]
     - to:
@@ -64,6 +73,12 @@ rules:
     verbs: [get, list, watch]
   - apiGroups: ['']
     resources: [pods, pods/log, services, events]
+    verbs: [get, list, watch]
+  # Read-only: Aegis writes the Rollout and Argo Rollouts the AnalysisRuns.
+  # Tenants cannot create either, so they cannot run analysis queries of
+  # their own against the shared Prometheus.
+  - apiGroups: [argoproj.io]
+    resources: [rollouts, analysisruns]
     verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

@@ -46,11 +46,13 @@ var _ = Describe("PlatformApplication Controller", func() {
 			Spec:       platform.PlatformApplicationSpec{Image: "registry.example.com/payments:v1"},
 		}
 	}
-	reconcileApp := func() error {
-		r := &ApplicationReconciler{Client: k8sClient, Scheme: scheme.Scheme, Recorder: events.NewFakeRecorder(100)}
+	reconcileWith := func(rolloutsAvailable bool) error {
+		r := &ApplicationReconciler{Client: k8sClient, Scheme: scheme.Scheme, Recorder: events.NewFakeRecorder(100), RolloutsAvailable: rolloutsAvailable}
 		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 		return err
 	}
+	// The suite installs the Rollout CRD, as the lab does.
+	reconcileApp := func() error { return reconcileWith(true) }
 	get := func(obj client.Object) {
 		GinkgoHelper()
 		Expect(k8sClient.Get(ctx, key, obj)).To(Succeed())
@@ -158,6 +160,15 @@ var _ = Describe("PlatformApplication Controller", func() {
 			Expect(sc.Capabilities).NotTo(BeNil())
 			Expect(sc.Capabilities.Drop).To(ConsistOf(corev1.Capability("ALL")))
 			Expect(sc.Capabilities.Add).To(BeEmpty())
+		})
+
+		It("delays SIGTERM until endpoints stop routing to a terminating Pod", func() {
+			dep := &appsv1.Deployment{}
+			get(dep)
+			lc := dep.Spec.Template.Spec.Containers[0].Lifecycle
+			Expect(lc).NotTo(BeNil())
+			Expect(lc.PreStop).NotTo(BeNil())
+			Expect(lc.PreStop.Sleep).To(HaveValue(Equal(corev1.SleepAction{Seconds: 5})))
 		})
 
 		// With real API-server defaulting in play, a second reconcile must

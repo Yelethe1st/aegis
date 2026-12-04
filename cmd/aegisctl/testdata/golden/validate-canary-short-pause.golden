@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+rejected by shared validation: rollout.canary.steps[0].pauseSeconds must be between 30 and 3600

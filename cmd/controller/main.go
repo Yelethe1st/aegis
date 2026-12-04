@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
@@ -51,12 +52,24 @@ func main() {
 	scheme := runtime.NewScheme()
 	must(clientgoscheme.AddToScheme(scheme))
 	must(platform.AddToScheme(scheme))
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{Scheme: scheme, Metrics: metricsOpts, HealthProbeBindAddress: probes, LeaderElection: leader, LeaderElectionID: "aegis." + platform.GroupName})
+	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+		Scheme: scheme, Metrics: metricsOpts, HealthProbeBindAddress: probes,
+		LeaderElection: leader, LeaderElectionID: "aegis." + platform.GroupName,
+		// Rollouts are unstructured; read them from the cache like the
+		// built-in kinds instead of from the API server on every reconcile.
+		Client: client.Options{Cache: &client.CacheOptions{Unstructured: true}},
+	})
 	must(err)
+	// Argo Rollouts is optional: without it, Canary applications report that
+	// it is missing and everything else works.
+	rollouts, err := controller.RolloutsServed(mgr.GetRESTMapper())
+	must(err)
+	ctrl.Log.Info("checked for Argo Rollouts", "rolloutsAvailable", rollouts)
 	must((&controller.ApplicationReconciler{
-		Client:   mgr.GetClient(),
-		Scheme:   scheme,
-		Recorder: mgr.GetEventRecorder("aegis-controller"),
+		Client:            mgr.GetClient(),
+		Scheme:            scheme,
+		Recorder:          mgr.GetEventRecorder("aegis-controller"),
+		RolloutsAvailable: rollouts,
 	}).SetupWithManager(mgr))
 	// Registered with controller-runtime's registry, next to its reconcile and
 	// work queue metrics, and served on the same endpoint.
