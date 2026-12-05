@@ -105,9 +105,10 @@ Policies      HPA/Services   Managed lifecycle/finalizers
 ### Target API
 
 The intended contract grows beyond today's fields. This example is
-illustrative; `exposure` and `autoscaling` are not implemented, and `rollout`
-is implemented with a different shape
-([ADR 0013](0013-progressive-delivery.md)):
+illustrative; `exposure` is not implemented, `rollout` is implemented with a
+different shape ([ADR 0013](0013-progressive-delivery.md)), and `autoscaling`
+names its target `targetCPUUtilizationPercentage`
+([ADR 0014](0014-autoscaling-and-scale.md)):
 
 ```yaml
 apiVersion: platform.aegishq.dev/v1alpha1
@@ -150,6 +151,32 @@ defined status semantics.
   separate nodes or clusters.
 - No universal DevOps technology list exists. This scope is a broad,
   representative AWS/Kubernetes platform stack, not a claim of complete coverage.
+
+### Companion project: Atlas
+
+Atlas is a separate project and repository: a GPU platform for LLM serving,
+fine-tuning and training. Aegis stays the general application platform for CPU
+services. The two do not duplicate each other's evidence.
+
+| Concern | Aegis | Atlas |
+| --- | --- | --- |
+| Workloads | CPU services from a `PlatformApplication` | LLM serving, fine-tuning and training jobs on GPUs |
+| Control plane | Owns the CRD and the resources it generates | Ledger-driven reconciler for CRDs it does not own (TrainJob, Kueue Workload) |
+| Scheduling | Replicas, CPU HPA, team quotas | GPU allocation, Kueue quotas, borrowing and preemption |
+| Delivery | Argo Rollouts canary on a Prometheus success rate | Model release with quality and benchmark gates |
+
+- GPU workloads, model artefacts and Kueue are out of Aegis's scope.
+- Atlas reuses Aegis patterns rather than forking them: the controller and test
+  layout, the Kyverno policies and signing identity
+  ([ADR 0008](0008-admission-policy.md), [ADR 0009](0009-tenant-signing-identity.md)),
+  canary analysis ([ADR 0013](0013-progressive-delivery.md)) and the AWS
+  Terraform modules ([ADR 0011](0011-aws-foundations.md)). The repositories and
+  Terraform state stay separate.
+- For items on both roadmaps: Aegis owns Velero and database restore and chooses
+  the chaos tool; Atlas leads OpenCost and cost attribution; both run a
+  noisy-neighbour experiment, Aegis on CPU and API quota, Atlas on GPU queueing.
+- Atlas may later deploy its CPU services as `PlatformApplication`s. That would
+  make Atlas a consumer of the Aegis API, with no Atlas-specific code in Aegis.
 
 ### Target repository layout
 

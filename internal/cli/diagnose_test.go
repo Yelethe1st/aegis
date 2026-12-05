@@ -34,6 +34,7 @@ func TestDiagnoseFiltersEventsToTheApplication(t *testing.T) {
 		event("ReplicaSet", "hello-7d9f8", "FailedCreate", 3),
 		event("Pod", "hello-7d9f8-abcde", "BackOff", 4),
 		event("Rollout", "hello", "RolloutAborted", 4),
+		event("HorizontalPodAutoscaler", "hello", "SuccessfulRescale", 4),
 		// Another application whose name starts with "hello-".
 		event("PlatformApplication", "hello-world", "Other", 5),
 		event("Deployment", "hello-world", "Other", 5),
@@ -47,7 +48,7 @@ func TestDiagnoseFiltersEventsToTheApplication(t *testing.T) {
 	for _, e := range d.Events {
 		got = append(got, e.Object+" "+e.Reason)
 	}
-	want := []string{"PlatformApplication/hello ReconcileFailed", "Deployment/hello ScalingReplicaSet", "ReplicaSet/hello-7d9f8 FailedCreate", "Pod/hello-7d9f8-abcde BackOff", "Rollout/hello RolloutAborted"}
+	want := []string{"PlatformApplication/hello ReconcileFailed", "Deployment/hello ScalingReplicaSet", "ReplicaSet/hello-7d9f8 FailedCreate", "Pod/hello-7d9f8-abcde BackOff", "Rollout/hello RolloutAborted", "HorizontalPodAutoscaler/hello SuccessfulRescale"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("events = %q; want %q", got, want)
 	}

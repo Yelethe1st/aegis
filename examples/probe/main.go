@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -21,15 +22,22 @@ func run(args []string) error {
 		<-ctx.Done()
 		return nil
 	}
+	if len(args) == 3 && args[0] == "load" {
+		perSecond, err := strconv.Atoi(args[2])
+		if err != nil || perSecond < 1 || perSecond > 1000 {
+			return fmt.Errorf("load rate must be 1 to 1000 requests per second")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		load(ctx, args[1], perSecond)
+		return nil
+	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp|load} TARGET")
+		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe load TARGET [PER_SECOND]")
 	}
 	mode, target := args[0], args[1]
 	if mode == "load" {
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-		defer stop()
-		load(ctx, target)
-		return nil
+		return run([]string{"load", target, "20"})
 	}
 	if mode == "dns-udp" || mode == "dns-tcp" {
 		network := "udp"
@@ -87,14 +95,14 @@ func run(args []string) error {
 	return nil
 }
 
-// load sends a steady stream of requests to target until ctx ends, printing
+// load sends perSecond requests a second to target until ctx ends, printing
 // cumulative counts once a second as "ok=N failed=M": failed counts both
 // error statuses and requests that got no response. The canary exercise
 // reads these lines to measure what callers saw.
-func load(ctx context.Context, target string) {
+func load(ctx context.Context, target string, perSecond int) {
 	c := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
 	var ok, failed uint64
-	request := time.NewTicker(50 * time.Millisecond)
+	request := time.NewTicker(time.Second / time.Duration(perSecond))
 	defer request.Stop()
 	report := time.NewTicker(time.Second)
 	defer report.Stop()

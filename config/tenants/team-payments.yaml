@@ -80,6 +80,10 @@ rules:
   - apiGroups: [argoproj.io]
     resources: [rollouts, analysisruns]
     verbs: [get, list, watch]
+  # Read-only: Aegis writes the autoscaler from spec.autoscaling.
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

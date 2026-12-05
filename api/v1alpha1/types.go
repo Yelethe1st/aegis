@@ -40,6 +40,30 @@ type PlatformApplicationSpec struct {
 	// is a native Deployment rolling update. See docs/progressive-delivery.md.
 	// +optional
 	Rollout *RolloutSpec `json:"rollout,omitempty"`
+	// Autoscaling hands the replica count to a HorizontalPodAutoscaler that
+	// scales on CPU utilization. While it is set, replicas is ignored: the
+	// autoscaler owns the workload's replica count. See docs/autoscaling.md.
+	// +optional
+	Autoscaling *AutoscalingSpec `json:"autoscaling,omitempty"`
+}
+
+// +kubebuilder:validation:XValidation:rule="self.minReplicas <= self.maxReplicas",message="minReplicas must not exceed maxReplicas"
+type AutoscalingSpec struct {
+	// +kubebuilder:default=1
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	// +optional
+	MinReplicas int32 `json:"minReplicas,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	MaxReplicas int32 `json:"maxReplicas"`
+	// Average CPU use across the Pods, as a percentage of their CPU request,
+	// that the autoscaler keeps the application at.
+	// +kubebuilder:default=80
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	// +optional
+	TargetCPUUtilizationPercentage int32 `json:"targetCPUUtilizationPercentage,omitempty"`
 }
 
 // RolloutStrategy names how Aegis rolls out a change to an application.

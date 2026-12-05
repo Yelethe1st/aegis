@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/utils/ptr"
 )
 
 // RolloutGVK is the Argo Rollouts kind Aegis generates for the Canary
@@ -102,8 +103,12 @@ func mutateRollout(ro *unstructured.Unstructured, app *platform.PlatformApplicat
 	for k, v := range selectorLabels(app) {
 		selector[k] = v
 	}
+	var current *int32
+	if n, found, err := unstructured.NestedInt64(ro.Object, "spec", "replicas"); err == nil && found {
+		current = ptr.To(int32(n))
+	}
 	spec := map[string]any{
-		"replicas": int64(*app.Spec.Replicas),
+		"replicas": int64(*workloadReplicas(app, current)),
 		"selector": map[string]any{"matchLabels": selector},
 		"template": tmpl,
 		// A canary whose Pods never become available is aborted back to the

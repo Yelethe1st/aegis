@@ -32,6 +32,14 @@ func (a *PlatformApplication) Default() {
 			a.Spec.Resources.Limits[k] = resource.MustParse(v)
 		}
 	}
+	if s := a.Spec.Autoscaling; s != nil {
+		if s.MinReplicas == 0 {
+			s.MinReplicas = 1
+		}
+		if s.TargetCPUUtilizationPercentage == 0 {
+			s.TargetCPUUtilizationPercentage = 80
+		}
+	}
 	if a.Spec.Rollout != nil && a.Spec.Rollout.Strategy == "" {
 		a.Spec.Rollout.Strategy = RolloutStrategyRollingUpdate
 	}
@@ -75,6 +83,17 @@ func (a *PlatformApplication) Validate() error {
 	for k, req := range a.Spec.Resources.Requests {
 		if limit, ok := a.Spec.Resources.Limits[k]; ok && req.Cmp(limit) > 0 {
 			return fmt.Errorf("%s request exceeds limit", k)
+		}
+	}
+	if s := a.Spec.Autoscaling; s != nil {
+		if s.MinReplicas < 1 || s.MinReplicas > 100 || s.MaxReplicas < 1 || s.MaxReplicas > 100 {
+			return fmt.Errorf("autoscaling.minReplicas and maxReplicas must be between 1 and 100")
+		}
+		if s.MinReplicas > s.MaxReplicas {
+			return fmt.Errorf("autoscaling.minReplicas must not exceed maxReplicas")
+		}
+		if s.TargetCPUUtilizationPercentage < 1 || s.TargetCPUUtilizationPercentage > 100 {
+			return fmt.Errorf("autoscaling.targetCPUUtilizationPercentage must be between 1 and 100")
 		}
 	}
 	if a.Spec.Rollout != nil {

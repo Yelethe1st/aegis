@@ -110,6 +110,8 @@ make monitoring-up            # Prometheus and Grafana in Kind (kube-prometheus-
 make test-observability       # Kind e2e: scrapes, alerts, dashboard, incident exercise
 make delivery-up              # Argo Rollouts and canary analysis in Kind (after monitoring-up)
 make test-delivery            # Kind e2e: canary promotion, abort, revert and strategy switches
+make scaling-up               # metrics-server in Kind, for autoscaling
+make test-scaling             # Kind e2e: HPA scale out/in; controller at 10/50/100 applications
 make local-down               # deletes the entire aegis Kind cluster
 ```
 
@@ -130,7 +132,8 @@ kubeconfig; never run two non-electing writers against the same applications.
 
 - API: `platform.aegishq.dev/v1alpha1`, namespaced `PlatformApplication` (`papp`).
   Fields: `image`, `port` (default 8080), `replicas` (default 1, range 0–100),
-  CPU/memory `resources` and `rollout`. Defaults: requests 100m/64Mi, limits 500m/128Mi.
+  CPU/memory `resources`, `rollout` and `autoscaling` (a CPU-based
+  HorizontalPodAutoscaler; see [autoscaling](docs/autoscaling.md)). Defaults: requests 100m/64Mi, limits 500m/128Mi.
 - Generated workloads use native rolling updates, TCP probes and a 5-second
   `preStop` delay so endpoints drain before SIGTERM, or with
   `rollout.strategy: Canary` an Argo Rollouts canary whose steps can be gated on
@@ -144,8 +147,8 @@ kubeconfig; never run two non-electing writers against the same applications.
   tests cross-node DNS, allowed/blocked HTTP, developer RBAC and quota rejection.
   See [tenant isolation](docs/security/tenant-isolation.md) for scope and limits.
   Recreate older kindnet labs before using this setup.
-- Ingress/TLS, canary traffic routing, HPA, external secrets, databases and restore
-  workflows are not yet supported. Use strict server validation to catch unknown fields.
+- Ingress/TLS, canary traffic routing, memory or event-driven autoscaling, external
+  secrets, databases and restore workflows are not yet supported. Use strict server validation to catch unknown fields.
 - The controller serves health probes and metrics over authenticated HTTPS.
   `config/prometheus` has a ServiceMonitor, alert rules and a Grafana dashboard
   for clusters running the Prometheus Operator; see [observability](docs/observability.md).

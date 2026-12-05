@@ -100,7 +100,9 @@ scrape are recorded in [ADR 0012](docs/adr/0012-observability.md). Rendering
 Rollouts as unstructured (no Go dependency on Argo Rollouts), the startup check
 that needs a controller restart after installing Argo Rollouts, and canaries
 without traffic routing are recorded in
-[ADR 0013](docs/adr/0013-progressive-delivery.md).
+[ADR 0013](docs/adr/0013-progressive-delivery.md). The lab metrics-server's
+`--kubelet-insecure-tls` is recorded in
+[ADR 0014](docs/adr/0014-autoscaling-and-scale.md).
 
 ## Commands
 
@@ -115,6 +117,7 @@ make test-alerts       # promtool unit tests for config/prometheus rules
 make monitoring-up && make test-observability   # Prometheus, Grafana, incident exercise
 make delivery-up && make test-delivery           # Argo Rollouts, canary promote/abort/revert
 make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Rollouts bump
+make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/100-app benchmark
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)

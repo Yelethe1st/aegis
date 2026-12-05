@@ -9,10 +9,12 @@ import (
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/events"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -40,6 +42,7 @@ type ApplicationReconciler struct {
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=argoproj.io,resources=rollouts,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=autoscaling,resources=horizontalpodautoscalers,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;update;patch
 
 func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -94,12 +97,16 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 		mutate = func() error { mutateDeployment(dep, desired); return nil }
 		readyFn = func() (readiness, int32) {
-			return deploymentReadiness(dep, *desired.Spec.Replicas), dep.Status.AvailableReplicas
+			// The Deployment's own count: with autoscaling, the HPA's choice.
+			return deploymentReadiness(dep, ptr.Deref(dep.Spec.Replicas, 1)), dep.Status.AvailableReplicas
 		}
 	}
 	err := r.ensureOwned(ctx, &app, workload, kind, mutate)
 	if err == nil {
 		err = r.ensureOwned(ctx, &app, svc, "Service", func() error { mutateService(svc, desired); return nil })
+	}
+	if err == nil {
+		err = r.reconcileAutoscaler(ctx, &app, desired)
 	}
 	if err != nil {
 		if statusErr := r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed, err.Error()), 0); statusErr != nil {
@@ -147,11 +154,24 @@ func (r *ApplicationReconciler) ensureOwned(ctx context.Context, app *platform.P
 	return err
 }
 
+// reconcileAutoscaler keeps a HorizontalPodAutoscaler for an application
+// with autoscaling, and removes the one Aegis created once autoscaling is
+// turned off.
+func (r *ApplicationReconciler) reconcileAutoscaler(ctx context.Context, app, desired *platform.PlatformApplication) error {
+	hpa := &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: metav1.ObjectMeta{Name: app.Name, Namespace: app.Namespace}}
+	if desired.Spec.Autoscaling == nil {
+		_, err := r.removeOwned(ctx, app, hpa, true)
+		return err
+	}
+	return r.ensureOwned(ctx, app, hpa, "HorizontalPodAutoscaler", func() error { mutateHPA(hpa, desired); return nil })
+}
+
 func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&platform.PlatformApplication{}).
 		Owns(&appsv1.Deployment{}).
-		Owns(&corev1.Service{})
+		Owns(&corev1.Service{}).
+		Owns(&autoscalingv2.HorizontalPodAutoscaler{})
 	if r.RolloutsAvailable {
 		b = b.Owns(newRollout("", ""))
 	}

@@ -6,6 +6,7 @@ import (
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -34,7 +35,7 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	if !controllerutil.ContainsFinalizer(app, Finalizer) {
 		return ctrl.Result{}, nil
 	}
-	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}}
+	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}, &autoscalingv2.HorizontalPodAutoscaler{}}
 	if r.RolloutsAvailable {
 		owned = append(owned, newRollout(app.Name, app.Namespace))
 	}
@@ -88,6 +89,8 @@ func kindOf(obj client.Object) string {
 		return "Deployment"
 	case *corev1.Service:
 		return "Service"
+	case *autoscalingv2.HorizontalPodAutoscaler:
+		return "HorizontalPodAutoscaler"
 	}
 	return obj.GetObjectKind().GroupVersionKind().Kind
 }

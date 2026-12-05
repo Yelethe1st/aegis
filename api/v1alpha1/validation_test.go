@@ -62,3 +62,32 @@ func TestRolloutValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoscalingValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		spec  *AutoscalingSpec
+		valid bool
+	}{
+		{"defaults", &AutoscalingSpec{MaxReplicas: 4}, true},
+		{"explicit", &AutoscalingSpec{MinReplicas: 2, MaxReplicas: 10, TargetCPUUtilizationPercentage: 60}, true},
+		{"min equals max", &AutoscalingSpec{MinReplicas: 3, MaxReplicas: 3}, true},
+		{"min above max", &AutoscalingSpec{MinReplicas: 5, MaxReplicas: 4}, false},
+		{"no max", &AutoscalingSpec{}, false},
+		{"max above 100", &AutoscalingSpec{MaxReplicas: 101}, false},
+		{"target above 100", &AutoscalingSpec{MaxReplicas: 4, TargetCPUUtilizationPercentage: 101}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := PlatformApplication{ObjectMeta: metav1.ObjectMeta{Name: "app"}, Spec: PlatformApplicationSpec{Image: "image:v1", Autoscaling: tc.spec}}
+			a.Default()
+			if err := a.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("Validate() = %v, want valid %v", err, tc.valid)
+			}
+		})
+	}
+	a := PlatformApplication{Spec: PlatformApplicationSpec{Autoscaling: &AutoscalingSpec{MaxReplicas: 4}}}
+	a.Default()
+	if got := *a.Spec.Autoscaling; got.MinReplicas != 1 || got.TargetCPUUtilizationPercentage != 80 {
+		t.Fatalf("defaults = %+v, want minReplicas 1 and target 80", got)
+	}
+}

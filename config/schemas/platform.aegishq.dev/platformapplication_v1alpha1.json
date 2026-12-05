@@ -13,6 +13,43 @@
     },
     "spec": {
       "properties": {
+        "autoscaling": {
+          "description": "Autoscaling hands the replica count to a HorizontalPodAutoscaler that\nscales on CPU utilization. While it is set, replicas is ignored: the\nautoscaler owns the workload's replica count. See docs/autoscaling.md.",
+          "properties": {
+            "maxReplicas": {
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "minReplicas": {
+              "default": 1,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "targetCPUUtilizationPercentage": {
+              "default": 80,
+              "description": "Average CPU use across the Pods, as a percentage of their CPU request,\nthat the autoscaler keeps the application at.",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "maxReplicas"
+          ],
+          "type": "object",
+          "x-kubernetes-validations": [
+            {
+              "message": "minReplicas must not exceed maxReplicas",
+              "rule": "self.minReplicas <= self.maxReplicas"
+            }
+          ],
+          "additionalProperties": false
+        },
         "image": {
           "minLength": 1,
           "type": "string"

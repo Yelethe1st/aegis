@@ -217,8 +217,9 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			// Canary progress and analysis results, read-only (ADR 0013).
 			access(actor, src, "get", "rollouts.argoproj.io", true)
 			access(actor, src, "list", "analysisruns.argoproj.io", true)
+			access(actor, src, "get", "horizontalpodautoscalers.autoscaling", true)
 			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"},
-				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}} {
+				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}, {"get", "horizontalpodautoscalers.autoscaling"}} {
 				access(actor, dst, vr[0], vr[1], false)
 			}
 			// Aegis writes the Rollout and Argo Rollouts the AnalysisRuns: a
@@ -228,7 +229,10 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				{"create", "analysistemplates.argoproj.io"}, {"create", "clusteranalysistemplates.argoproj.io"}, {"create", "experiments.argoproj.io"}} {
 				access(actor, src, vr[0], vr[1], false)
 			}
-			for _, vr := range [][2]string{{"create", "deployments.apps"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
+			for _, vr := range [][2]string{{"create", "deployments.apps"}, {"patch", "deployments.apps/scale"},
+				// Aegis owns the autoscaler; a tenant could otherwise raise
+				// maxReplicas past what its declaration says.
+				{"create", "horizontalpodautoscalers.autoscaling"}, {"patch", "horizontalpodautoscalers.autoscaling"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
 				// Tenants cannot exempt themselves from the admission policy.
 				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"}} {
 				access(actor, src, vr[0], vr[1], false)

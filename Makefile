@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -54,6 +54,12 @@ test-observability:
 # deliberately failing release, and switches strategies; run it on its own.
 test-delivery:
 	$(E2E) -ginkgo.label-filter=delivery
+
+# Needs make scaling-up and make monitoring-up. Drives an autoscaled
+# application in team-orders out and back in, then measures the controller
+# with 10, 50 and 100 applications in a namespace of its own; run it on its own.
+test-scaling:
+	$(E2E) -ginkgo.label-filter=scaling
 
 test-e2e: test-lifecycle test-isolation gitops-up test-gitops
 
@@ -130,6 +136,10 @@ monitoring-up: monitoring-tools
 # make monitoring-up.
 delivery-up:
 	./scripts/delivery-up.sh
+
+# metrics-server in the Kind lab, for HorizontalPodAutoscalers (ADR 0014).
+scaling-up:
+	./scripts/scaling-up.sh
 
 # Refresh the Argo Rollouts CRD the envtest suite loads, after bumping
 # deploy/argo-rollouts/release.env.

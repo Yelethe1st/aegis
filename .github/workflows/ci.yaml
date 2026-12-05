@@ -64,7 +64,7 @@ jobs:
       - run: make infra-check
   integration:
     needs: [verify, security]
-    timeout-minutes: 70
+    timeout-minutes: 90
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,6 +92,11 @@ jobs:
       # (about 6 minutes).
       - run: make delivery-up
       - run: make test-delivery
+      # metrics-server, then HPA scale out/in and the 10/50/100-application
+      # controller benchmark (about 15 minutes: scale-in waits out the HPA's
+      # 5-minute stabilisation window).
+      - run: make scaling-up
+      - run: make test-scaling
       - run: make gitops-up
       - run: make test-gitops
       - if: failure()
@@ -110,6 +115,8 @@ jobs:
           kubectl --context kind-aegis -n monitoring logs statefulset/prometheus-kube-prometheus-stack-prometheus -c prometheus --tail=50 || true
           kubectl --context kind-aegis get rollouts.argoproj.io,analysisruns.argoproj.io -A -o yaml || true
           kubectl --context kind-aegis -n argo-rollouts logs deployment/argo-rollouts --tail=100 || true
+          kubectl --context kind-aegis get hpa -A -o wide || true
+          kubectl --context kind-aegis -n kube-system logs deployment/metrics-server --tail=50 || true
       - if: always()
         run: make local-down
   # Publish the controller image only for pushes to main or release tags, after

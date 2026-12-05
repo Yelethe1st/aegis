@@ -32,7 +32,7 @@ func mutateDeployment(dep *appsv1.Deployment, app *platform.PlatformApplication)
 		dep.Labels = map[string]string{}
 	}
 	dep.Labels[platform.ApplicationLabel] = app.Name
-	dep.Spec.Replicas = app.Spec.Replicas
+	dep.Spec.Replicas = workloadReplicas(app, dep.Spec.Replicas)
 	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: labels}
 	dep.Spec.Template.Labels = podLabels(app)
 
