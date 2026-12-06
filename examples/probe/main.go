@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -96,12 +98,27 @@ func run(args []string) error {
 }
 
 // load sends perSecond requests a second to target until ctx ends, printing
-// cumulative counts once a second as "ok=N failed=M": failed counts both
-// error statuses and requests that got no response. The canary exercise
+// cumulative counts once a second as "ok=N failed=M versions=A:n,B:m":
+// failed counts both error statuses and requests that got no response, and
+// versions counts the successful responses by their Aegis-Sample-Version
+// header (empty when none had one). The canary exercise
 // reads these lines to measure what callers saw.
 func load(ctx context.Context, target string, perSecond int) {
 	c := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
 	var ok, failed uint64
+	versions := map[string]uint64{}
+	emit := func() {
+		names := make([]string, 0, len(versions))
+		for v := range versions {
+			names = append(names, v)
+		}
+		sort.Strings(names)
+		counts := make([]string, len(names))
+		for i, v := range names {
+			counts[i] = fmt.Sprintf("%s:%d", v, versions[v])
+		}
+		fmt.Printf("ok=%d failed=%d versions=%s\n", ok, failed, strings.Join(counts, ","))
+	}
 	request := time.NewTicker(time.Second / time.Duration(perSecond))
 	defer request.Stop()
 	report := time.NewTicker(time.Second)
@@ -109,10 +126,10 @@ func load(ctx context.Context, target string, perSecond int) {
 	for {
 		select {
 		case <-ctx.Done():
-			fmt.Printf("ok=%d failed=%d\n", ok, failed)
+			emit()
 			return
 		case <-report.C:
-			fmt.Printf("ok=%d failed=%d\n", ok, failed)
+			emit()
 		case <-request.C:
 			response, err := c.Get(target)
 			if err != nil {
@@ -123,6 +140,9 @@ func load(ctx context.Context, target string, perSecond int) {
 			response.Body.Close()
 			if response.StatusCode == http.StatusOK {
 				ok++
+				if v := response.Header.Get("Aegis-Sample-Version"); v != "" {
+					versions[v]++
+				}
 			} else {
 				failed++
 			}

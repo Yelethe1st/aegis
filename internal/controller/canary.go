@@ -48,11 +48,12 @@ func RolloutsServed(mapper meta.RESTMapper) (bool, error) {
 	return err == nil, err
 }
 
-// mutateRollout sets the Rollout's spec from app, which must already be
+// mutateRollout sets the Rollout's spec from app, with Gateway traffic
+// routing when routed, which must already be
 // defaulted, validated and use the Canary strategy. Aegis owns the whole
 // spec: the Rollout CRD sets no defaults Aegis would overwrite, so writing it
 // whole is stable across reconciles (the envtest suite checks this).
-func mutateRollout(ro *unstructured.Unstructured, app *platform.PlatformApplication) error {
+func mutateRollout(ro *unstructured.Unstructured, app *platform.PlatformApplication, routed bool) error {
 	labels := ro.GetLabels()
 	if labels == nil {
 		labels = map[string]string{}
@@ -99,6 +100,17 @@ func mutateRollout(ro *unstructured.Unstructured, app *platform.PlatformApplicat
 		}
 	}
 	canary := map[string]any{"steps": steps}
+	if routed {
+		// An exposed canary splits requests at the Gateway: Argo Rollouts'
+		// Gateway API plugin sets the stable and canary weights on the
+		// application's HTTPRoute, and points the two Services at the
+		// stable and canary Pods.
+		canary["stableService"] = stableServiceName(app)
+		canary["canaryService"] = canaryServiceName(app)
+		canary["trafficRouting"] = map[string]any{"plugins": map[string]any{
+			RolloutsGatewayPlugin: map[string]any{"httpRoute": app.Name, "namespace": app.Namespace},
+		}}
+	}
 	selector := map[string]any{}
 	for k, v := range selectorLabels(app) {
 		selector[k] = v

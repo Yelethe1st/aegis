@@ -45,6 +45,12 @@ func (a *PlatformApplication) Default() {
 	}
 }
 
+// Exposed reports whether the application asks to be published through the
+// platform Gateway.
+func (s *PlatformApplicationSpec) Exposed() bool {
+	return s.Exposure != nil && s.Exposure.Enabled
+}
+
 // CanarySpec returns the canary settings when the application uses the Canary
 // strategy, and nil for a rolling update.
 func (s *PlatformApplicationSpec) CanarySpec() *CanarySpec {

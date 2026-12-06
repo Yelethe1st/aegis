@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -61,6 +61,12 @@ test-delivery:
 test-scaling:
 	$(E2E) -ginkgo.label-filter=scaling
 
+# Needs make gateway-up (after make delivery-up, for the canary spec).
+# Publishes applications through the lab Gateway over HTTPS and runs a
+# request-weighted canary; run it on its own.
+test-gateway:
+	$(E2E) -ginkgo.label-filter=gateway
+
 test-e2e: test-lifecycle test-isolation gitops-up test-gitops
 
 build:
@@ -85,7 +91,7 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/delivery config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
+	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/delivery config/gateway config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
 		kubectl kustomize "$$k" && echo ---; done; \
 	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml; do \
 		cat "$$f" && echo ---; done; \
@@ -141,10 +147,16 @@ delivery-up:
 scaling-up:
 	./scripts/scaling-up.sh
 
-# Refresh the Argo Rollouts CRD the envtest suite loads, after bumping
-# deploy/argo-rollouts/release.env.
+# cert-manager, Envoy Gateway, the platform Gateway and lab CA, and the Argo
+# Rollouts Gateway API plugin in the Kind lab (ADR 0015).
+gateway-up:
+	./scripts/gateway-up.sh
+
+# Refresh the third-party CRDs the envtest suite loads (Argo Rollouts'
+# Rollout, Gateway API's HTTPRoute), after bumping their release.env.
 update-test-crds:
 	./hack/argo-rollouts-crd/update.sh
+	./hack/gateway-api-crd/update.sh
 
 install:
 	kubectl apply -k config/crd

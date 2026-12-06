@@ -46,6 +46,10 @@ func (r *ApplicationReconciler) setStatus(ctx context.Context, app *platform.Pla
 	previous := meta.FindStatusCondition(before.Status.Conditions, platform.ConditionReady)
 	app.Status.ObservedGeneration = app.Generation
 	app.Status.ReadyReplicas = readyReplicas
+	app.Status.URL = ""
+	if app.Spec.Exposed() && r.Exposure.Available {
+		app.Status.URL = r.Exposure.URL(app)
+	}
 	meta.SetStatusCondition(&app.Status.Conditions, metav1.Condition{
 		Type:               platform.ConditionReady,
 		Status:             ready.status,

@@ -50,6 +50,20 @@
           ],
           "additionalProperties": false
         },
+        "exposure": {
+          "description": "Exposure publishes the application over HTTPS through the platform\nGateway. See docs/exposure.md.",
+          "properties": {
+            "enabled": {
+              "description": "Enabled publishes the application at\nhttps://<name>.<namespace>.<platform domain>/, reported in status.url.\nThe platform owns the hostname and the TLS certificate.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
         "image": {
           "minLength": 1,
           "type": "string"
@@ -287,6 +301,10 @@
         "readyReplicas": {
           "format": "int32",
           "type": "integer"
+        },
+        "url": {
+          "description": "URL is where the platform Gateway serves an exposed application.",
+          "type": "string"
         }
       },
       "type": "object",

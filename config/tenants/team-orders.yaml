@@ -45,6 +45,17 @@ spec:
             matchLabels: {app.kubernetes.io/name: prometheus}
       ports:
         - {protocol: TCP, port: http}
+    # The platform Gateway's Envoy proxies, for exposed applications
+    # (config/gateway), on the application port only. ADR 0015.
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: aegis-gateway
+              gateway.envoyproxy.io/owning-gateway-name: aegis
+      ports:
+        - {protocol: TCP, port: http}
   egress:
     - to: [{podSelector: {}}]
     - to:
@@ -83,6 +94,12 @@ rules:
   # Read-only: Aegis writes the autoscaler from spec.autoscaling.
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  # Read-only: Aegis writes the route from spec.exposure. A tenant that
+  # could write routes could point them at any Service in its namespace or
+  # claim any hostname its listener allows.
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes]
     verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

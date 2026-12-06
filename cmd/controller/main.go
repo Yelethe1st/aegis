@@ -3,11 +3,14 @@ package main
 import (
 	"crypto/tls"
 	"flag"
+	"fmt"
 	"os"
+	"strings"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	"github.com/Yelethe1st/aegis/internal/controller"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -16,10 +19,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 func main() {
-	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey string
+	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway string
 	var leader, secureMetrics, enableHTTP2 bool
 	// The metrics flags follow the Kubebuilder v4 scaffold: HTTPS with
 	// authentication (TokenReview) and authorization (SubjectAccessReview).
@@ -31,6 +35,8 @@ func main() {
 	flag.BoolVar(&enableHTTP2, "enable-http2", false, "Enable HTTP/2 for the metrics server")
 	flag.StringVar(&probes, "health-probe-bind-address", ":8081", "Health listener")
 	flag.BoolVar(&leader, "leader-elect", true, "Enable leader election")
+	flag.StringVar(&exposureDomain, "exposure-domain", "", "Domain exposed applications are published under, as <name>.<namespace>.<domain>; empty disables exposure")
+	flag.StringVar(&gateway, "gateway", "", "Platform Gateway exposed applications attach to, as <namespace>/<name>")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -52,6 +58,7 @@ func main() {
 	scheme := runtime.NewScheme()
 	must(clientgoscheme.AddToScheme(scheme))
 	must(platform.AddToScheme(scheme))
+	must(gatewayv1.Install(scheme))
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme: scheme, Metrics: metricsOpts, HealthProbeBindAddress: probes,
 		LeaderElection: leader, LeaderElectionID: "aegis." + platform.GroupName,
@@ -65,11 +72,25 @@ func main() {
 	rollouts, err := controller.RolloutsServed(mgr.GetRESTMapper())
 	must(err)
 	ctrl.Log.Info("checked for Argo Rollouts", "rolloutsAvailable", rollouts)
+	// Exposure is optional too: it needs Gateway API and a platform Gateway.
+	exposure := controller.ExposureConfig{Domain: exposureDomain}
+	if gateway != "" {
+		ns, name, ok := strings.Cut(gateway, "/")
+		if !ok || ns == "" || name == "" {
+			must(fmt.Errorf("--gateway must be <namespace>/<name>, got %q", gateway))
+		}
+		exposure.Gateway = types.NamespacedName{Namespace: ns, Name: name}
+	}
+	routes, err := controller.HTTPRoutesServed(mgr.GetRESTMapper())
+	must(err)
+	exposure.Available = routes && exposure.Domain != "" && exposure.Gateway.Name != ""
+	ctrl.Log.Info("checked for Gateway API", "httpRoutesServed", routes, "exposureAvailable", exposure.Available, "domain", exposure.Domain, "gateway", gateway)
 	must((&controller.ApplicationReconciler{
 		Client:            mgr.GetClient(),
 		Scheme:            scheme,
 		Recorder:          mgr.GetEventRecorder("aegis-controller"),
 		RolloutsAvailable: rollouts,
+		Exposure:          exposure,
 	}).SetupWithManager(mgr))
 	// Registered with controller-runtime's registry, next to its reconcile and
 	// work queue metrics, and served on the same endpoint.

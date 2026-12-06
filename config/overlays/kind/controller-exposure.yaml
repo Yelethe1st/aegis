@@ -1,0 +1,9 @@
+# Exposed applications publish at https://<name>.<namespace>.apps.aegis.internal
+# through the lab Gateway (make gateway-up, ADR 0015). .internal is reserved
+# for private use, so the names never resolve on the internet.
+- op: add
+  path: /spec/template/spec/containers/0/args/-
+  value: --exposure-domain=apps.aegis.internal
+- op: add
+  path: /spec/template/spec/containers/0/args/-
+  value: --gateway=aegis-gateway/aegis

@@ -23,6 +23,10 @@ import (
 // greeting fails with 500. Release builds leave it empty.
 var fault string
 
+// version, set at build time (the Dockerfile's VERSION build argument), is
+// reported in the Aegis-Sample-Version header when it is not empty.
+var version string
+
 // requests counts answered greetings by HTTP status code.
 type requests struct {
 	mu     sync.Mutex
@@ -66,6 +70,9 @@ func main() {
 	mux.Handle("/metrics", counter)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
+		if version != "" {
+			w.Header().Set("Aegis-Sample-Version", version)
+		}
 		if fault != "" {
 			counter.inc(http.StatusInternalServerError)
 			http.Error(w, "injected fault", http.StatusInternalServerError)

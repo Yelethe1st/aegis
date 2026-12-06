@@ -18,6 +18,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 // resyncInterval re-checks rollout progress even without watch events.
@@ -34,6 +35,10 @@ type ApplicationReconciler struct {
 	// kind, checked once at startup (RolloutsServed). Without it the Canary
 	// strategy is reported as unavailable and Rollouts are not watched.
 	RolloutsAvailable bool
+	// Exposure configures how exposed applications are published through the
+	// platform Gateway; without it, exposure is reported as unavailable and
+	// HTTPRoutes are not watched.
+	Exposure ExposureConfig
 }
 
 // +kubebuilder:rbac:groups=platform.aegishq.dev,resources=platformapplications,verbs=get;list;watch;update;patch
@@ -43,6 +48,7 @@ type ApplicationReconciler struct {
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=argoproj.io,resources=rollouts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=autoscaling,resources=horizontalpodautoscalers,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;update;patch
 
 func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -71,6 +77,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed,
 			"Strategy Canary needs Argo Rollouts (rollouts.argoproj.io), which this cluster does not serve; install it and restart the Aegis controller"), 0)
 	}
+	if desired.Spec.Exposed() && !r.Exposure.Available {
+		return ctrl.Result{}, r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed,
+			"Exposure needs Gateway API (httproutes.gateway.networking.k8s.io) and a platform Gateway configured on the Aegis controller (--exposure-domain, --gateway), which this cluster does not have"), 0)
+	}
 
 	// One workload runs the application: a Deployment for a rolling update,
 	// an Argo Rollouts Rollout for a canary. When the strategy changes, the
@@ -87,7 +97,7 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		ro := newRollout(app.Name, app.Namespace)
 		workload, kind = ro, "Rollout"
 		previous, previousKind = &appsv1.Deployment{}, "Deployment"
-		mutate = func() error { return mutateRollout(ro, desired) }
+		mutate = func() error { return mutateRollout(ro, desired, desired.Spec.Exposed()) }
 		readyFn = func() (readiness, int32) { return rolloutReadiness(ro) }
 	} else {
 		dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: app.Name, Namespace: app.Namespace}}
@@ -108,6 +118,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	if err == nil {
 		err = r.reconcileAutoscaler(ctx, &app, desired)
 	}
+	var route *gatewayv1.HTTPRoute
+	if err == nil {
+		route, err = r.reconcileExposure(ctx, &app, desired)
+	}
 	if err != nil {
 		if statusErr := r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed, err.Error()), 0); statusErr != nil {
 			return ctrl.Result{}, statusErr
@@ -116,6 +130,13 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 
 	ready, available := readyFn()
+	if route != nil && ready.status == metav1.ConditionTrue {
+		// Serving in the cluster is not enough: the Gateway must also route
+		// to it.
+		if routeReady, ok := routeReadiness(route, r.Exposure, app.Namespace); !ok {
+			ready = routeReady
+		}
+	}
 	if previous != nil {
 		// Keep the old workload serving until the new one is ready.
 		remaining, err := r.removeOwned(ctx, &app, previous, ready.status == metav1.ConditionTrue)
@@ -166,6 +187,35 @@ func (r *ApplicationReconciler) reconcileAutoscaler(ctx context.Context, app, de
 	return r.ensureOwned(ctx, app, hpa, "HorizontalPodAutoscaler", func() error { mutateHPA(hpa, desired); return nil })
 }
 
+// reconcileExposure keeps the HTTPRoute for an exposed application, and for
+// an exposed canary the stable and canary Services its route sends to,
+// removing whichever of them the spec no longer needs. It returns the route
+// when the application is exposed.
+func (r *ApplicationReconciler) reconcileExposure(ctx context.Context, app, desired *platform.PlatformApplication) (*gatewayv1.HTTPRoute, error) {
+	routed := desired.Spec.Exposed() && desired.Spec.CanarySpec() != nil
+	for _, name := range []string{stableServiceName(app), canaryServiceName(app)} {
+		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: app.Namespace}}
+		var err error
+		if routed {
+			err = r.ensureOwned(ctx, app, svc, "Service", func() error { mutateCanaryService(svc, desired); return nil })
+		} else {
+			_, err = r.removeOwned(ctx, app, svc, true)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	route := &gatewayv1.HTTPRoute{ObjectMeta: metav1.ObjectMeta{Name: app.Name, Namespace: app.Namespace}}
+	if !desired.Spec.Exposed() {
+		if r.Exposure.Available {
+			_, err := r.removeOwned(ctx, app, route, true)
+			return nil, err
+		}
+		return nil, nil
+	}
+	return route, r.ensureOwned(ctx, app, route, "HTTPRoute", func() error { mutateHTTPRoute(route, desired, r.Exposure); return nil })
+}
+
 func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&platform.PlatformApplication{}).
@@ -174,6 +224,9 @@ func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&autoscalingv2.HorizontalPodAutoscaler{})
 	if r.RolloutsAvailable {
 		b = b.Owns(newRollout("", ""))
+	}
+	if r.Exposure.Available {
+		b = b.Owns(&gatewayv1.HTTPRoute{})
 	}
 	return b.Complete(r)
 }

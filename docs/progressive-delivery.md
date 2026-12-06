@@ -33,8 +33,12 @@ spec:
 - `steps`: 1 to 10 steps. Weights increase from step to step, each from 1 to
   99. Each weight is held for `pauseSeconds`, from 30 to 3600. After the last
   step, the new version is promoted to every Pod.
-- A weight is a share of the Pods, rounded to whole replicas: with 4
-  replicas, 25 means one Pod. There is no traffic routing yet.
+- For an application without `exposure`, a weight is a share of the Pods,
+  rounded to whole replicas: with 4 replicas, 25 means one Pod. For an
+  [exposed](exposure.md) application, it is a share of the Gateway's
+  requests: Argo Rollouts sets the route's weights, whatever the replica
+  count. In-cluster callers using the application's Service still get the
+  Pod share.
 - `analysis` is optional. Without it, the steps only pause.
 - `aegisctl validate` checks all of this before you commit.
 

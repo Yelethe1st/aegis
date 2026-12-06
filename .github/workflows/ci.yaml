@@ -64,7 +64,7 @@ jobs:
       - run: make infra-check
   integration:
     needs: [verify, security]
-    timeout-minutes: 90
+    timeout-minutes: 110
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,6 +97,8 @@ jobs:
       # 5-minute stabilisation window).
       - run: make scaling-up
       - run: make test-scaling
+      - run: make gateway-up
+      - run: make test-gateway
       - run: make gitops-up
       - run: make test-gitops
       - if: failure()
@@ -117,6 +119,8 @@ jobs:
           kubectl --context kind-aegis -n argo-rollouts logs deployment/argo-rollouts --tail=100 || true
           kubectl --context kind-aegis get hpa -A -o wide || true
           kubectl --context kind-aegis -n kube-system logs deployment/metrics-server --tail=50 || true
+          kubectl --context kind-aegis get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io -A -o yaml || true
+          kubectl --context kind-aegis -n envoy-gateway-system logs deployment/envoy-gateway --tail=100 || true
       - if: always()
         run: make local-down
   # Publish the controller image only for pushes to main or release tags, after

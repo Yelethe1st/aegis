@@ -105,7 +105,8 @@ Policies      HPA/Services   Managed lifecycle/finalizers
 ### Target API
 
 The intended contract grows beyond today's fields. This example is
-illustrative; `exposure` is not implemented, `rollout` is implemented with a
+illustrative; `exposure` derives the hostname instead of taking one
+([ADR 0015](0015-exposure-and-tls.md)), `rollout` is implemented with a
 different shape ([ADR 0013](0013-progressive-delivery.md)), and `autoscaling`
 names its target `targetCPUUtilizationPercentage`
 ([ADR 0014](0014-autoscaling-and-scale.md)):

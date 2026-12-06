@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 )
@@ -34,7 +35,7 @@ func setup(t *testing.T, objects ...client.Object) (*ApplicationReconciler, clie
 func setupIntercepted(t *testing.T, funcs interceptor.Funcs, objects ...client.Object) (*ApplicationReconciler, client.Client) {
 	t.Helper()
 	s := runtime.NewScheme()
-	for _, add := range []func(*runtime.Scheme) error{platform.AddToScheme, appsv1.AddToScheme, corev1.AddToScheme, autoscalingv2.AddToScheme} {
+	for _, add := range []func(*runtime.Scheme) error{platform.AddToScheme, appsv1.AddToScheme, corev1.AddToScheme, autoscalingv2.AddToScheme, gatewayv1.Install} {
 		if err := add(s); err != nil {
 			t.Fatal(err)
 		}

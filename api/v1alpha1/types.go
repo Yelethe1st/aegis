@@ -45,6 +45,17 @@ type PlatformApplicationSpec struct {
 	// autoscaler owns the workload's replica count. See docs/autoscaling.md.
 	// +optional
 	Autoscaling *AutoscalingSpec `json:"autoscaling,omitempty"`
+	// Exposure publishes the application over HTTPS through the platform
+	// Gateway. See docs/exposure.md.
+	// +optional
+	Exposure *ExposureSpec `json:"exposure,omitempty"`
+}
+
+type ExposureSpec struct {
+	// Enabled publishes the application at
+	// https://<name>.<namespace>.<platform domain>/, reported in status.url.
+	// The platform owns the hostname and the TLS certificate.
+	Enabled bool `json:"enabled"`
 }
 
 // +kubebuilder:validation:XValidation:rule="self.minReplicas <= self.maxReplicas",message="minReplicas must not exceed maxReplicas"
@@ -128,6 +139,8 @@ type CanaryAnalysis struct {
 type PlatformApplicationStatus struct {
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 	ReadyReplicas      int32 `json:"readyReplicas,omitempty"`
+	// URL is where the platform Gateway serves an exposed application.
+	URL string `json:"url,omitempty"`
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
@@ -139,6 +152,7 @@ type PlatformApplicationStatus struct {
 // +kubebuilder:resource:shortName=papp
 // +kubebuilder:printcolumn:name="Ready",type=integer,JSONPath=`.status.readyReplicas`
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.image`
+// +kubebuilder:printcolumn:name="URL",type=string,JSONPath=`.status.url`,priority=1
 type PlatformApplication struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

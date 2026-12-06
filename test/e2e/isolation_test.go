@@ -218,10 +218,15 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			access(actor, src, "get", "rollouts.argoproj.io", true)
 			access(actor, src, "list", "analysisruns.argoproj.io", true)
 			access(actor, src, "get", "horizontalpodautoscalers.autoscaling", true)
+			access(actor, src, "get", "httproutes.gateway.networking.k8s.io", true)
 			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"},
-				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}, {"get", "horizontalpodautoscalers.autoscaling"}} {
+				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}, {"get", "horizontalpodautoscalers.autoscaling"},
+				{"get", "httproutes.gateway.networking.k8s.io"}} {
 				access(actor, dst, vr[0], vr[1], false)
 			}
+			// The Gateway's TLS key lives with the Gateway, out of every tenant's reach.
+			access(actor, "aegis-gateway", "get", "secrets", false)
+			access(actor, "aegis-gateway", "patch", "gateways.gateway.networking.k8s.io", false)
 			// Aegis writes the Rollout and Argo Rollouts the AnalysisRuns: a
 			// tenant that could create either could run its own queries
 			// against the shared Prometheus, or promote past a failed gate.
@@ -232,7 +237,10 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			for _, vr := range [][2]string{{"create", "deployments.apps"}, {"patch", "deployments.apps/scale"},
 				// Aegis owns the autoscaler; a tenant could otherwise raise
 				// maxReplicas past what its declaration says.
-				{"create", "horizontalpodautoscalers.autoscaling"}, {"patch", "horizontalpodautoscalers.autoscaling"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
+				{"create", "horizontalpodautoscalers.autoscaling"}, {"patch", "horizontalpodautoscalers.autoscaling"},
+				// Aegis owns routes and the platform owns the Gateway.
+				{"create", "httproutes.gateway.networking.k8s.io"}, {"patch", "httproutes.gateway.networking.k8s.io"},
+				{"create", "gateways.gateway.networking.k8s.io"}, {"create", "referencegrants.gateway.networking.k8s.io"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
 				// Tenants cannot exempt themselves from the admission policy.
 				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"}} {
 				access(actor, src, vr[0], vr[1], false)

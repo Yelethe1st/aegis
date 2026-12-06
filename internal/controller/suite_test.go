@@ -15,6 +15,8 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 )
 
@@ -46,6 +48,7 @@ var _ = BeforeSuite(func() {
 	ctx, cancel = context.WithCancel(context.TODO())
 
 	Expect(platform.AddToScheme(scheme.Scheme)).To(Succeed())
+	Expect(gatewayv1.Install(scheme.Scheme)).To(Succeed())
 
 	By("bootstrapping test environment")
 	testEnv = &envtest.Environment{
@@ -54,6 +57,8 @@ var _ = BeforeSuite(func() {
 			// The pinned Argo Rollouts release's Rollout CRD, so the Rollouts
 			// Aegis writes for the Canary strategy meet its real schema.
 			filepath.Join("..", "..", "test", "crds", "argo-rollouts", "rollouts.argoproj.io.yaml"),
+			// Gateway API's standard-channel HTTPRoute CRD, for exposure.
+			filepath.Join("..", "..", "test", "crds", "gateway-api", "httproutes.gateway.networking.k8s.io.yaml"),
 		},
 		ErrorIfCRDPathMissing: true,
 	}

@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The platform Gateway that exposed applications attach to (ADR 0015), for
+# clusters running Envoy Gateway and cert-manager: one HTTPS listener per
+# tenant, each accepting routes only from its own namespace, behind a
+# certificate from the lab CA. Kept out of config/default, like
+# config/prometheus and config/delivery. The Kind lab applies it in
+# make gateway-up. Onboarding a tenant adds its listener and DNS name here.
+labels:
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - lab-ca.yaml
+  - gateway.yaml

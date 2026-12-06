@@ -9,9 +9,9 @@ Deployment (or, for a canary, an Argo Rollouts Rollout) and ClusterIP Service in
 the same namespace.
 
 This repository implements the **local control plane, tenant isolation and GitOps
-workflow**. Controller metrics and alerts and analysed canary delivery run in the Kind lab.
-AWS/EKS, hosted Git integration, external secrets and traffic-routed canaries
-remain subsequent milestones. See the complete
+workflow**. Controller metrics and alerts, analysed canary delivery, autoscaling and HTTPS
+exposure through Gateway API run in the Kind lab. AWS/EKS, external secrets and
+data services remain subsequent milestones. See the complete
 [implementation roadmap](docs/roadmap.md). The platform is deployed through
 per-environment Kustomize overlays: see [environments](docs/environments.md).
 
@@ -112,6 +112,8 @@ make delivery-up              # Argo Rollouts and canary analysis in Kind (after
 make test-delivery            # Kind e2e: canary promotion, abort, revert and strategy switches
 make scaling-up               # metrics-server in Kind, for autoscaling
 make test-scaling             # Kind e2e: HPA scale out/in; controller at 10/50/100 applications
+make gateway-up               # cert-manager, Envoy Gateway and the platform Gateway in Kind
+make test-gateway             # Kind e2e: HTTPS exposure, tenant hostnames, request-weighted canary
 make local-down               # deletes the entire aegis Kind cluster
 ```
 
@@ -132,8 +134,9 @@ kubeconfig; never run two non-electing writers against the same applications.
 
 - API: `platform.aegishq.dev/v1alpha1`, namespaced `PlatformApplication` (`papp`).
   Fields: `image`, `port` (default 8080), `replicas` (default 1, range 0–100),
-  CPU/memory `resources`, `rollout` and `autoscaling` (a CPU-based
-  HorizontalPodAutoscaler; see [autoscaling](docs/autoscaling.md)). Defaults: requests 100m/64Mi, limits 500m/128Mi.
+  CPU/memory `resources`, `rollout`, `autoscaling` (a CPU-based
+  HorizontalPodAutoscaler; see [autoscaling](docs/autoscaling.md)) and `exposure`
+  (HTTPS through the platform Gateway; see [exposure](docs/exposure.md)). Defaults: requests 100m/64Mi, limits 500m/128Mi.
 - Generated workloads use native rolling updates, TCP probes and a 5-second
   `preStop` delay so endpoints drain before SIGTERM, or with
   `rollout.strategy: Canary` an Argo Rollouts canary whose steps can be gated on
@@ -147,7 +150,7 @@ kubeconfig; never run two non-electing writers against the same applications.
   tests cross-node DNS, allowed/blocked HTTP, developer RBAC and quota rejection.
   See [tenant isolation](docs/security/tenant-isolation.md) for scope and limits.
   Recreate older kindnet labs before using this setup.
-- Ingress/TLS, canary traffic routing, memory or event-driven autoscaling, external
+- Public DNS and certificates, memory or event-driven autoscaling, external
   secrets, databases and restore workflows are not yet supported. Use strict server validation to catch unknown fields.
 - The controller serves health probes and metrics over authenticated HTTPS.
   `config/prometheus` has a ServiceMonitor, alert rules and a Grafana dashboard

@@ -1,0 +1,67 @@
+# Kind has no load balancer to give the Envoy proxy's Service an external
+# address, so the lab exposes it as a ClusterIP and its clients run in the
+# cluster. A cloud cluster drops this to get a LoadBalancer.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: aegis
+  namespace: aegis-gateway
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aegis
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: aegis
+    namespace: aegis-gateway
+---
+# Each tenant has its own listener, named after its namespace. Aegis attaches
+# an exposed application's HTTPRoute to that listener (sectionName), and the
+# listener accepts routes only from that namespace and only for names under
+# the tenant's own subdomain: a route in team-orders cannot take a
+# team-payments hostname, whoever creates it. HTTPS only; no plain-HTTP
+# listener.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: aegis
+  namespace: aegis-gateway
+spec:
+  gatewayClassName: aegis
+  listeners:
+    - name: team-payments
+      protocol: HTTPS
+      port: 443
+      hostname: '*.team-payments.apps.aegis.internal'
+      tls:
+        mode: Terminate
+        certificateRefs: [{kind: Secret, name: aegis-gateway-tls}]
+      allowedRoutes:
+        kinds: [{kind: HTTPRoute}]
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels: {kubernetes.io/metadata.name: team-payments}
+    - name: team-orders
+      protocol: HTTPS
+      port: 443
+      hostname: '*.team-orders.apps.aegis.internal'
+      tls:
+        mode: Terminate
+        certificateRefs: [{kind: Secret, name: aegis-gateway-tls}]
+      allowedRoutes:
+        kinds: [{kind: HTTPRoute}]
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels: {kubernetes.io/metadata.name: team-orders}

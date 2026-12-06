@@ -36,8 +36,8 @@ upgrades must update the version and checksum together and rerun these tests.
 
 | Boundary | Allowed | Denied |
 | --- | --- | --- |
-| Developer RBAC | CRUD own application declarations, read own workload state/logs | Other tenants' declarations/Pods/secrets, direct Deployment creation, policy/quota changes, RoleBinding creation and secret reads |
-| Workload network | Same-namespace traffic; DNS to CoreDNS on UDP/TCP 53; the `monitoring` namespace's Prometheus Pods to the application port, for canary analysis ([ADR 0013](../adr/0013-progressive-delivery.md)) | Cross-namespace application ingress and egress by default, including other Pods in `monitoring` |
+| Developer RBAC | CRUD own application declarations, read own workload state/logs and HTTPRoutes | Other tenants' declarations/Pods/secrets, direct Deployment creation, policy/quota changes, RoleBinding creation and secret reads; writing HTTPRoutes, Gateways or ReferenceGrants; reading the Gateway namespace's secrets |
+| Workload network | Same-namespace traffic; DNS to CoreDNS on UDP/TCP 53; the `monitoring` namespace's Prometheus Pods to the application port, for canary analysis ([ADR 0013](../adr/0013-progressive-delivery.md)); the platform Gateway's proxy Pods in `envoy-gateway-system` to the application port ([ADR 0015](../adr/0015-exposure-and-tls.md)) | Cross-namespace application ingress and egress by default, including other Pods in `monitoring` and `envoy-gateway-system` |
 | Resource budget, per tenant | CPU requests ≤ 2 cores; memory requests ≤ 2Gi; CPU limits ≤ 4 cores; memory limits ≤ 4Gi | Admission exceeding aggregate resource quotas |
 | Object budget, per tenant | Up to 10 applications, 10 Services and 20 Pods | Further admissions above those limits |
 

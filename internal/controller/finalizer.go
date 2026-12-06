@@ -14,6 +14,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 // Finalizer is the API's cleanup finalizer, re-exported for the reconciler.
@@ -35,9 +36,14 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	if !controllerutil.ContainsFinalizer(app, Finalizer) {
 		return ctrl.Result{}, nil
 	}
-	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}, &autoscalingv2.HorizontalPodAutoscaler{}}
+	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}, &autoscalingv2.HorizontalPodAutoscaler{},
+		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: stableServiceName(app)}},
+		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: canaryServiceName(app)}}}
 	if r.RolloutsAvailable {
 		owned = append(owned, newRollout(app.Name, app.Namespace))
+	}
+	if r.Exposure.Available {
+		owned = append(owned, &gatewayv1.HTTPRoute{})
 	}
 	pending := false
 	for _, obj := range owned {
@@ -55,11 +61,15 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	return ctrl.Result{}, r.Patch(ctx, app, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
 
-// removeOwned looks up obj under app's name and, when remove is true and app
-// controls it, deletes it. It reports whether an object app controls still
+// removeOwned looks up obj (by its name, or app's when it has none) and,
+// when remove is true and app controls it, deletes it. It reports whether an object app controls still
 // exists. Foreign objects with the same name are never touched.
 func (r *ApplicationReconciler) removeOwned(ctx context.Context, app *platform.PlatformApplication, obj client.Object, remove bool) (bool, error) {
-	err := r.Get(ctx, types.NamespacedName{Name: app.Name, Namespace: app.Namespace}, obj)
+	name := obj.GetName()
+	if name == "" {
+		name = app.Name
+	}
+	err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: app.Namespace}, obj)
 	if apierrors.IsNotFound(err) {
 		return false, nil
 	}
@@ -91,6 +101,8 @@ func kindOf(obj client.Object) string {
 		return "Service"
 	case *autoscalingv2.HorizontalPodAutoscaler:
 		return "HorizontalPodAutoscaler"
+	case *gatewayv1.HTTPRoute:
+		return "HTTPRoute"
 	}
 	return obj.GetObjectKind().GroupVersionKind().Kind
 }

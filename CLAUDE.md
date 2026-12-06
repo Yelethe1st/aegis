@@ -64,6 +64,7 @@ repo as technical debt to fix, not choices to keep.
 | Roadmap: external secrets | External Secrets Operator docs |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
+| Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
 
 ## Response format
 
@@ -102,7 +103,9 @@ that needs a controller restart after installing Argo Rollouts, and canaries
 without traffic routing are recorded in
 [ADR 0013](docs/adr/0013-progressive-delivery.md). The lab metrics-server's
 `--kubelet-insecure-tls` is recorded in
-[ADR 0014](docs/adr/0014-autoscaling-and-scale.md).
+[ADR 0014](docs/adr/0014-autoscaling-and-scale.md). The Kind Gateway's lab CA,
+`.internal` domain and ClusterIP proxy Service are recorded in
+[ADR 0015](docs/adr/0015-exposure-and-tls.md).
 
 ## Commands
 
@@ -118,6 +121,7 @@ make monitoring-up && make test-observability   # Prometheus, Grafana, incident 
 make delivery-up && make test-delivery           # Argo Rollouts, canary promote/abort/revert
 make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Rollouts bump
 make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/100-app benchmark
+make gateway-up && make test-gateway             # Envoy Gateway, lab CA, HTTPS exposure, weighted canary
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)
