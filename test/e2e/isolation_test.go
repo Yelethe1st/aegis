@@ -219,14 +219,19 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			access(actor, src, "list", "analysisruns.argoproj.io", true)
 			access(actor, src, "get", "horizontalpodautoscalers.autoscaling", true)
 			access(actor, src, "get", "httproutes.gateway.networking.k8s.io", true)
+			// Secret sync state, read-only (ADR 0016); the Secrets themselves stay unreadable.
+			access(actor, src, "get", "externalsecrets.external-secrets.io", true)
+			access(actor, src, "get", "secretstores.external-secrets.io", true)
 			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"},
 				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}, {"get", "horizontalpodautoscalers.autoscaling"},
-				{"get", "httproutes.gateway.networking.k8s.io"}} {
+				{"get", "httproutes.gateway.networking.k8s.io"}, {"get", "externalsecrets.external-secrets.io"}, {"get", "secretstores.external-secrets.io"}} {
 				access(actor, dst, vr[0], vr[1], false)
 			}
 			// The Gateway's TLS key lives with the Gateway, out of every tenant's reach.
 			access(actor, "aegis-gateway", "get", "secrets", false)
 			access(actor, "aegis-gateway", "patch", "gateways.gateway.networking.k8s.io", false)
+			// Nor can a tenant reach the lab Vault's root token.
+			access(actor, "vault", "get", "secrets", false)
 			// Aegis writes the Rollout and Argo Rollouts the AnalysisRuns: a
 			// tenant that could create either could run its own queries
 			// against the shared Prometheus, or promote past a failed gate.
@@ -240,7 +245,13 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				{"create", "horizontalpodautoscalers.autoscaling"}, {"patch", "horizontalpodautoscalers.autoscaling"},
 				// Aegis owns routes and the platform owns the Gateway.
 				{"create", "httproutes.gateway.networking.k8s.io"}, {"patch", "httproutes.gateway.networking.k8s.io"},
-				{"create", "gateways.gateway.networking.k8s.io"}, {"create", "referencegrants.gateway.networking.k8s.io"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
+				{"create", "gateways.gateway.networking.k8s.io"}, {"create", "referencegrants.gateway.networking.k8s.io"},
+				// Aegis writes the ExternalSecrets and the platform owns the
+				// store: a tenant that could write either could read another
+				// key, through another identity, or push Secrets out.
+				{"create", "externalsecrets.external-secrets.io"}, {"patch", "externalsecrets.external-secrets.io"},
+				{"create", "secretstores.external-secrets.io"}, {"patch", "secretstores.external-secrets.io"},
+				{"create", "pushsecrets.external-secrets.io"}, {"create", "serviceaccounts/token"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
 				// Tenants cannot exempt themselves from the admission policy.
 				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"}} {
 				access(actor, src, vr[0], vr[1], false)

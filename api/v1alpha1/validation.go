@@ -102,8 +102,36 @@ func (a *PlatformApplication) Validate() error {
 			return fmt.Errorf("autoscaling.targetCPUUtilizationPercentage must be between 1 and 100")
 		}
 	}
+	if err := validateSecrets(a.Spec.Secrets); err != nil {
+		return err
+	}
 	if a.Spec.Rollout != nil {
 		return a.Spec.Rollout.validate()
+	}
+	return nil
+}
+
+// SecretMountDir is where an application's secret is mounted.
+const SecretMountDir = "/var/run/secrets/aegis/"
+
+// maxSecretNameLength keeps the Pod volume name, secret-<name>, a DNS label.
+const maxSecretNameLength = 56
+
+// validateSecrets repeats the CRD's rules for secrets: at most 10, each a
+// unique DNS label short enough for its volume name.
+func validateSecrets(secrets []SecretSpec) error {
+	if len(secrets) > 10 {
+		return fmt.Errorf("at most 10 secrets are allowed")
+	}
+	seen := map[string]bool{}
+	for _, s := range secrets {
+		if errs := validation.IsDNS1123Label(s.Name); len(errs) > 0 || len(s.Name) > maxSecretNameLength {
+			return fmt.Errorf("secret name %q must be a DNS label of at most %d characters", s.Name, maxSecretNameLength)
+		}
+		if seen[s.Name] {
+			return fmt.Errorf("secret %q is listed twice", s.Name)
+		}
+		seen[s.Name] = true
 	}
 	return nil
 }

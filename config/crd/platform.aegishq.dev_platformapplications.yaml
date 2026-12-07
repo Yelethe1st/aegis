@@ -242,6 +242,31 @@ spec:
                 - message: canary is required with strategy Canary and allowed only
                     with it
                   rule: 'self.strategy == ''Canary'' ? has(self.canary) : !has(self.canary)'
+              secrets:
+                description: |-
+                  Secrets mounts secrets from the tenant's secret store as read-only
+                  files. See docs/secrets.md.
+                items:
+                  description: SecretSpec names one secret in the tenant's secret
+                    store.
+                  properties:
+                    name:
+                      description: |-
+                        Name of the secret in the store, under the tenant's own prefix: the
+                        platform reads <namespace>/<name>. Each of its keys becomes a file in
+                        /var/run/secrets/aegis/<name>/.
+                      maxLength: 56
+                      minLength: 1
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                  required:
+                  - name
+                  type: object
+                maxItems: 10
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
             required:
             - image
             type: object

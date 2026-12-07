@@ -61,7 +61,7 @@ repo as technical debt to fix, not choices to keep.
 | Supply chain | Trivy docs (image scanning, secret scanning, SBOM); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
 | Roadmap: EKS | EKS Best Practices Guide; Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks`; ADR 0011 |
-| Roadmap: external secrets | External Secrets Operator docs |
+| Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
@@ -105,7 +105,10 @@ without traffic routing are recorded in
 `--kubelet-insecure-tls` is recorded in
 [ADR 0014](docs/adr/0014-autoscaling-and-scale.md). The Kind Gateway's lab CA,
 `.internal` domain and ClusterIP proxy Service are recorded in
-[ADR 0015](docs/adr/0015-exposure-and-tls.md).
+[ADR 0015](docs/adr/0015-exposure-and-tls.md). The lab's dev-mode Vault over
+plain HTTP, the Vault image set over its chart's default, and the placeholder
+account and region in `config/secrets/eks` are recorded in
+[ADR 0016](docs/adr/0016-secrets-and-workload-identity.md).
 
 ## Commands
 
@@ -122,6 +125,7 @@ make delivery-up && make test-delivery           # Argo Rollouts, canary promote
 make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Rollouts bump
 make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/100-app benchmark
 make gateway-up && make test-gateway             # Envoy Gateway, lab CA, HTTPS exposure, weighted canary
+make secrets-up && make test-secrets             # External Secrets Operator, lab Vault, mounts, rotation
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)

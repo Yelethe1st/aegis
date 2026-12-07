@@ -36,7 +36,7 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	if !controllerutil.ContainsFinalizer(app, Finalizer) {
 		return ctrl.Result{}, nil
 	}
-	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}, &autoscalingv2.HorizontalPodAutoscaler{},
+	owned := []client.Object{&appsv1.Deployment{}, &corev1.Service{}, &corev1.ServiceAccount{}, &autoscalingv2.HorizontalPodAutoscaler{},
 		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: stableServiceName(app)}},
 		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: canaryServiceName(app)}}}
 	if r.RolloutsAvailable {
@@ -46,6 +46,13 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 		owned = append(owned, &gatewayv1.HTTPRoute{})
 	}
 	pending := false
+	if r.Secrets.Available {
+		remaining, err := r.removeExternalSecrets(ctx, app, nil)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		pending = remaining
+	}
 	for _, obj := range owned {
 		remaining, err := r.removeOwned(ctx, app, obj, true)
 		if err != nil {
@@ -99,6 +106,8 @@ func kindOf(obj client.Object) string {
 		return "Deployment"
 	case *corev1.Service:
 		return "Service"
+	case *corev1.ServiceAccount:
+		return "ServiceAccount"
 	case *autoscalingv2.HorizontalPodAutoscaler:
 		return "HorizontalPodAutoscaler"
 	case *gatewayv1.HTTPRoute:

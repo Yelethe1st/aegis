@@ -200,3 +200,38 @@ run "rejects_zero_budget" {
   }
   expect_failures = [var.budget_limit_usd]
 }
+
+run "tenant_secrets" {
+  command = apply
+
+  assert {
+    condition     = toset(keys(aws_iam_role.tenant_secrets)) == toset(["team-payments", "team-orders"])
+    error_message = "every tenant needs its own secret role"
+  }
+  assert {
+    condition = alltrue([for t, r in aws_iam_role.tenant_secrets :
+    jsondecode(r.assume_role_policy).Statement[0].Condition.StringEquals["aws:RequestTag/esoNamespace"] == t])
+    error_message = "a tenant's secret role must require a session tagged with that tenant's namespace"
+  }
+  assert {
+    condition = alltrue([for t, p in aws_iam_role_policy.tenant_secrets :
+    jsondecode(p.policy).Statement[0].Resource == "arn:aws:secretsmanager:eu-west-2:123456789012:secret:${t}/*"])
+    error_message = "a tenant's secret role must read only the tenant's own prefix"
+  }
+  assert {
+    condition     = aws_eks_pod_identity_association.external_secrets.namespace == "external-secrets" && aws_eks_pod_identity_association.external_secrets.service_account == "external-secrets"
+    error_message = "the operator's Pod Identity must be bound to its own ServiceAccount"
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.external_secrets.policy).Statement[0].Action == ["sts:AssumeRole", "sts:TagSession"]
+    error_message = "the operator's own identity may only assume the tenant roles"
+  }
+}
+
+run "rejects_bad_tenant_name" {
+  command = plan
+  variables {
+    tenants = ["Team_Payments"]
+  }
+  expect_failures = [var.tenants]
+}

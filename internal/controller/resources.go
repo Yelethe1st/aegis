@@ -36,28 +36,40 @@ func mutateDeployment(dep *appsv1.Deployment, app *platform.PlatformApplication)
 	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: labels}
 	dep.Spec.Template.Labels = podLabels(app)
 
-	pod := &dep.Spec.Template.Spec
-	hardenPod(pod)
-	pod.Containers = []corev1.Container{appContainer(app)}
+	configurePod(&dep.Spec.Template.Spec, app)
 }
 
 // podTemplate is the Pod template a Rollout runs: the same hardened Pod as
 // the Deployment's, built from scratch because a Rollout is unstructured.
 func podTemplate(app *platform.PlatformApplication) corev1.PodTemplateSpec {
 	t := corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: podLabels(app)}}
-	hardenPod(&t.Spec)
-	t.Spec.Containers = []corev1.Container{appContainer(app)}
+	configurePod(&t.Spec, app)
 	return t
 }
 
+// configurePod sets the fields Aegis owns on the Pod spec of either
+// workload kind.
+func configurePod(pod *corev1.PodSpec, app *platform.PlatformApplication) {
+	hardenPod(pod, len(app.Spec.Secrets) > 0)
+	// The application's own identity (ADR 0016). Its token is not mounted:
+	// nothing in the Pod calls the Kubernetes API.
+	pod.ServiceAccountName = app.Name
+	pod.Containers = []corev1.Container{appContainer(app)}
+	pod.Volumes = secretVolumes(app)
+}
+
 // hardenPod sets the Pod-level fields of the Pod Security "restricted"
-// profile Aegis enforces on every workload.
-func hardenPod(pod *corev1.PodSpec) {
+// profile Aegis enforces on every workload. With secrets, the fsGroup lets
+// the application's user, and only it, read the mounted files.
+func hardenPod(pod *corev1.PodSpec, secrets bool) {
 	pod.AutomountServiceAccountToken = ptr.To(false)
 	pod.SecurityContext = &corev1.PodSecurityContext{
 		RunAsNonRoot:   ptr.To(true),
 		RunAsUser:      ptr.To(workloadUID),
 		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+	}
+	if secrets {
+		pod.SecurityContext.FSGroup = ptr.To(workloadUID)
 	}
 }
 
@@ -96,8 +108,19 @@ func appContainer(app *platform.PlatformApplication) corev1.Container {
 		// Keep serving for a few seconds after the Pod starts terminating, so
 		// Service endpoints stop routing to it before the container gets
 		// SIGTERM. The kubelet's sleep action needs no binary in the image.
-		Lifecycle: &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: preStopSleepSeconds}}},
+		Lifecycle:    &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: preStopSleepSeconds}}},
+		VolumeMounts: secretMounts(app),
 	}
+}
+
+// mutateServiceAccount sets the fields Aegis owns on the application's
+// ServiceAccount.
+func mutateServiceAccount(sa *corev1.ServiceAccount, app *platform.PlatformApplication) {
+	if sa.Labels == nil {
+		sa.Labels = map[string]string{}
+	}
+	sa.Labels[platform.ApplicationLabel] = app.Name
+	sa.AutomountServiceAccountToken = ptr.To(false)
 }
 
 // mutateService sets the fields Aegis owns on svc. app must already be defaulted.

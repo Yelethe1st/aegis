@@ -27,3 +27,8 @@ output "github_release_role_arn" {
   description = "Role for the release workflows (aws-actions/configure-aws-credentials role-to-assume)."
   value       = aws_iam_role.github_release.arn
 }
+
+output "tenant_secret_role_arns" {
+  description = "Role each tenant's SecretStore assumes (config/secrets/eks), by tenant."
+  value       = { for t, r in aws_iam_role.tenant_secrets : t => r.arn }
+}

@@ -1,7 +1,9 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# A shared EKS cluster. Prerequisites: Kyverno (installed with its Helm chart)
-# and a CNI that enforces NetworkPolicy. This overlay is rendered and
+# A shared EKS cluster. Prerequisites: Kyverno (installed with its Helm chart),
+# the External Secrets Operator (its Helm chart, with
+# deploy/secrets/external-secrets-values.yaml) and a CNI that enforces
+# NetworkPolicy. This overlay is rendered and
 # schema-checked in CI but has not yet been applied to a real EKS cluster;
 # that is the AWS milestone (docs/roadmap.md).
 #
@@ -17,6 +19,7 @@ resources:
   - ../../default
   - policies
   - ../../tenants
+  - ../../secrets/eks
   - pdb.yaml
 images:
   - name: aegis-controller
@@ -24,3 +27,5 @@ images:
     digest: sha256:8e8fe74bc1b4c793f1e4e476307c4f7b527d93e464611c2198e4a2bb0a0de958 # v0.2.0 (linux/amd64 + linux/arm64 index)
 patches:
   - path: controller-ha.yaml
+  - path: controller-secrets.yaml
+    target: {kind: Deployment, name: aegis-controller, namespace: aegis-system}

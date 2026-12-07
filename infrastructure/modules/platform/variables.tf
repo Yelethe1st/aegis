@@ -172,3 +172,14 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "tenants" {
+  description = "Tenant namespaces, each with a role that reads its own secrets (<tenant>/*) from Secrets Manager. Must match config/tenants."
+  type        = list(string)
+  default     = ["team-payments", "team-orders"]
+
+  validation {
+    condition     = length(var.tenants) > 0 && alltrue([for t in var.tenants : can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", t)) && length(t) <= 40])
+    error_message = "tenants must be DNS labels of at most 40 characters (the role name adds the cluster name)."
+  }
+}

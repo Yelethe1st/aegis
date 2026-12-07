@@ -46,6 +46,7 @@ func TestEventsRecordChangesOnly(t *testing.T) {
 	r, c := setup(t)
 	reconcile(t, r)
 	expectEvents(t, r,
+		"Normal Created Created ServiceAccount payments",
 		"Normal Created Created Deployment payments",
 		"Normal Created Created Service payments",
 		"Normal Progressing Waiting for the current Deployment revision to become available",
@@ -110,7 +111,7 @@ func TestTransientWriteFailureRetriesAndRecovers(t *testing.T) {
 	if cond := meta.FindStatusCondition(a.Status.Conditions, platform.ConditionReady); cond == nil || cond.Reason != platform.ReasonReconcileFailed {
 		t.Fatalf("Ready = %+v; want ReconcileFailed", cond)
 	}
-	expectEvents(t, r, "Warning ReconcileFailed "+apierrors.NewServiceUnavailable(errInjected.Error()).Error())
+	expectEvents(t, r, "Normal Created Created ServiceAccount payments", "Warning ReconcileFailed "+apierrors.NewServiceUnavailable(errInjected.Error()).Error())
 
 	failing = false
 	reconcile(t, r)
@@ -138,6 +139,7 @@ func TestStatusConflictIsRetried(t *testing.T) {
 		t.Fatalf("err = %v; want Conflict", err)
 	}
 	expectEvents(t, r,
+		"Normal Created Created ServiceAccount payments",
 		"Normal Created Created Deployment payments",
 		"Normal Created Created Service payments",
 	)

@@ -6,10 +6,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
 	"sort"
 	"strconv"
@@ -63,6 +65,17 @@ func (r *requests) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 }
 
 func main() {
+	// "hello digest FILE" prints the file's SHA-256, so the secrets exercise
+	// can check a mounted secret through kubectl exec without printing it
+	// (the image has no shell or coreutils).
+	if len(os.Args) == 3 && os.Args[1] == "digest" {
+		data, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("%x\n", sha256.Sum256(data))
+		return
+	}
 	// Both codes appear from the start, so a rate over them is 0 rather than
 	// missing before the first request of each kind.
 	counter := &requests{byCode: map[int]uint64{http.StatusOK: 0, http.StatusInternalServerError: 0}}

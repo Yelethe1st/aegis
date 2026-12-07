@@ -1,6 +1,9 @@
 package v1alpha1
 
 import (
+	"fmt"
+	"strings"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -89,5 +92,35 @@ func TestAutoscalingValidation(t *testing.T) {
 	a.Default()
 	if got := *a.Spec.Autoscaling; got.MinReplicas != 1 || got.TargetCPUUtilizationPercentage != 80 {
 		t.Fatalf("defaults = %+v, want minReplicas 1 and target 80", got)
+	}
+}
+
+func TestSecretValidation(t *testing.T) {
+	many := make([]SecretSpec, 11)
+	for i := range many {
+		many[i] = SecretSpec{Name: fmt.Sprintf("s%d", i)}
+	}
+	for _, tc := range []struct {
+		name    string
+		secrets []SecretSpec
+		valid   bool
+	}{
+		{"none", nil, true},
+		{"two", []SecretSpec{{Name: "db"}, {Name: "api-key"}}, true},
+		{"longest", []SecretSpec{{Name: strings.Repeat("a", 56)}}, true},
+		{"too long for the volume name", []SecretSpec{{Name: strings.Repeat("a", 57)}}, false},
+		{"path", []SecretSpec{{Name: "../team-orders/db"}}, false},
+		{"upper case", []SecretSpec{{Name: "DB"}}, false},
+		{"empty", []SecretSpec{{}}, false},
+		{"duplicate", []SecretSpec{{Name: "db"}, {Name: "db"}}, false},
+		{"eleven", many, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := PlatformApplication{ObjectMeta: metav1.ObjectMeta{Name: "app"}, Spec: PlatformApplicationSpec{Image: "image:v1", Secrets: tc.secrets}}
+			a.Default()
+			if err := a.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("Validate() = %v, want valid %v", err, tc.valid)
+			}
+		})
 	}
 }

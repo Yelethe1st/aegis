@@ -59,6 +59,9 @@ var _ = BeforeSuite(func() {
 			filepath.Join("..", "..", "test", "crds", "argo-rollouts", "rollouts.argoproj.io.yaml"),
 			// Gateway API's standard-channel HTTPRoute CRD, for exposure.
 			filepath.Join("..", "..", "test", "crds", "gateway-api", "httproutes.gateway.networking.k8s.io.yaml"),
+			// The pinned External Secrets Operator's ExternalSecret CRD, for
+			// secrets.
+			filepath.Join("..", "..", "test", "crds", "external-secrets", "externalsecrets.external-secrets.io.yaml"),
 		},
 		ErrorIfCRDPathMissing: true,
 	}

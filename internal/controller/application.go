@@ -39,6 +39,10 @@ type ApplicationReconciler struct {
 	// platform Gateway; without it, exposure is reported as unavailable and
 	// HTTPRoutes are not watched.
 	Exposure ExposureConfig
+	// Secrets configures how applications' secrets are read from the
+	// tenant's secret store; without it, secrets are reported as unavailable
+	// and ExternalSecrets are not watched.
+	Secrets SecretsConfig
 }
 
 // +kubebuilder:rbac:groups=platform.aegishq.dev,resources=platformapplications,verbs=get;list;watch;update;patch
@@ -49,6 +53,8 @@ type ApplicationReconciler struct {
 // +kubebuilder:rbac:groups=argoproj.io,resources=rollouts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=autoscaling,resources=horizontalpodautoscalers,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=external-secrets.io,resources=externalsecrets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;update;patch
 
 func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -81,6 +87,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed,
 			"Exposure needs Gateway API (httproutes.gateway.networking.k8s.io) and a platform Gateway configured on the Aegis controller (--exposure-domain, --gateway), which this cluster does not have"), 0)
 	}
+	if len(desired.Spec.Secrets) > 0 && !r.Secrets.Available {
+		return ctrl.Result{}, r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed,
+			"Secrets need the External Secrets Operator (externalsecrets.external-secrets.io) and a tenant secret store configured on the Aegis controller (--secret-store), which this cluster does not have"), 0)
+	}
 
 	// One workload runs the application: a Deployment for a rolling update,
 	// an Argo Rollouts Rollout for a canary. When the strategy changes, the
@@ -111,7 +121,17 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			return deploymentReadiness(dep, ptr.Deref(dep.Spec.Replicas, 1)), dep.Status.AvailableReplicas
 		}
 	}
-	err := r.ensureOwned(ctx, &app, workload, kind, mutate)
+	// The identity and the secrets come first: the Pods need both to start.
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: app.Name, Namespace: app.Namespace}}
+	err := r.ensureOwned(ctx, &app, sa, "ServiceAccount", func() error { mutateServiceAccount(sa, desired); return nil })
+	var secretsReady readiness
+	secretsOK := true
+	if err == nil {
+		secretsReady, secretsOK, err = r.reconcileSecrets(ctx, &app, desired)
+	}
+	if err == nil {
+		err = r.ensureOwned(ctx, &app, workload, kind, mutate)
+	}
 	if err == nil {
 		err = r.ensureOwned(ctx, &app, svc, "Service", func() error { mutateService(svc, desired); return nil })
 	}
@@ -130,6 +150,11 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 
 	ready, available := readyFn()
+	if !secretsOK {
+		// A secret that is missing or unreadable explains why the Pods do not
+		// start better than the workload's replica counts do.
+		ready = secretsReady
+	}
 	if route != nil && ready.status == metav1.ConditionTrue {
 		// Serving in the cluster is not enough: the Gateway must also route
 		// to it.
@@ -216,17 +241,67 @@ func (r *ApplicationReconciler) reconcileExposure(ctx context.Context, app, desi
 	return route, r.ensureOwned(ctx, app, route, "HTTPRoute", func() error { mutateHTTPRoute(route, desired, r.Exposure); return nil })
 }
 
+// reconcileSecrets keeps an ExternalSecret for each of the application's
+// secrets and removes the ones Aegis created for secrets no longer listed.
+// ok is false while any secret is not yet synced; r then says why.
+func (r *ApplicationReconciler) reconcileSecrets(ctx context.Context, app, desired *platform.PlatformApplication) (ready readiness, ok bool, err error) {
+	if !r.Secrets.Available {
+		return readiness{}, true, nil
+	}
+	wanted := map[string]bool{}
+	ok = true
+	for _, s := range desired.Spec.Secrets {
+		name := secretObjectName(app, s.Name)
+		wanted[name] = true
+		es := newExternalSecret(name, app.Namespace)
+		if err := r.ensureOwned(ctx, app, es, "ExternalSecret", func() error { return mutateExternalSecret(es, desired, s.Name, r.Secrets) }); err != nil {
+			return readiness{}, false, err
+		}
+		if ok {
+			ready, ok = externalSecretReadiness(es, s.Name)
+		}
+	}
+	_, err = r.removeExternalSecrets(ctx, app, wanted)
+	return ready, ok, err
+}
+
+// removeExternalSecrets deletes the ExternalSecrets app controls that are
+// not in keep, and reports whether any it controls still exist.
+func (r *ApplicationReconciler) removeExternalSecrets(ctx context.Context, app *platform.PlatformApplication, keep map[string]bool) (bool, error) {
+	list := newExternalSecretList()
+	if err := r.List(ctx, list, client.InNamespace(app.Namespace), client.MatchingLabels{platform.ApplicationLabel: app.Name}); err != nil {
+		return false, err
+	}
+	remaining := false
+	for i := range list.Items {
+		es := &list.Items[i]
+		if keep[es.GetName()] {
+			continue
+		}
+		left, err := r.removeOwned(ctx, app, es, true)
+		if err != nil {
+			return true, err
+		}
+		remaining = remaining || left
+	}
+	return remaining, nil
+}
+
 func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&platform.PlatformApplication{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
+		Owns(&corev1.ServiceAccount{}).
 		Owns(&autoscalingv2.HorizontalPodAutoscaler{})
 	if r.RolloutsAvailable {
 		b = b.Owns(newRollout("", ""))
 	}
 	if r.Exposure.Available {
 		b = b.Owns(&gatewayv1.HTTPRoute{})
+	}
+	if r.Secrets.Available {
+		b = b.Owns(newExternalSecret("", ""))
 	}
 	return b.Complete(r)
 }

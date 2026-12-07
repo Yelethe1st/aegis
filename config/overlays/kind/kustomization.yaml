@@ -10,3 +10,5 @@ resources:
 patches:
   - path: controller-exposure.yaml
     target: {kind: Deployment, name: aegis-controller, namespace: aegis-system}
+  - path: controller-secrets.yaml
+    target: {kind: Deployment, name: aegis-controller, namespace: aegis-system}

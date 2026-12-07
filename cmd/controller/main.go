@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	"github.com/Yelethe1st/aegis/internal/controller"
@@ -23,7 +24,8 @@ import (
 )
 
 func main() {
-	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway string
+	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway, secretStore string
+	var secretRefresh time.Duration
 	var leader, secureMetrics, enableHTTP2 bool
 	// The metrics flags follow the Kubebuilder v4 scaffold: HTTPS with
 	// authentication (TokenReview) and authorization (SubjectAccessReview).
@@ -37,6 +39,8 @@ func main() {
 	flag.BoolVar(&leader, "leader-elect", true, "Enable leader election")
 	flag.StringVar(&exposureDomain, "exposure-domain", "", "Domain exposed applications are published under, as <name>.<namespace>.<domain>; empty disables exposure")
 	flag.StringVar(&gateway, "gateway", "", "Platform Gateway exposed applications attach to, as <namespace>/<name>")
+	flag.StringVar(&secretStore, "secret-store", "", "SecretStore, in every tenant namespace, that applications' secrets are read from; empty disables secrets")
+	flag.DurationVar(&secretRefresh, "secret-refresh-interval", time.Hour, "How often each secret is re-read from the store, so rotated values reach the Pods")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -85,12 +89,21 @@ func main() {
 	must(err)
 	exposure.Available = routes && exposure.Domain != "" && exposure.Gateway.Name != ""
 	ctrl.Log.Info("checked for Gateway API", "httpRoutesServed", routes, "exposureAvailable", exposure.Available, "domain", exposure.Domain, "gateway", gateway)
+	// So are secrets: they need the External Secrets Operator and a store.
+	externalSecrets, err := controller.ExternalSecretsServed(mgr.GetRESTMapper())
+	must(err)
+	if secretRefresh < time.Second {
+		must(fmt.Errorf("--secret-refresh-interval must be at least 1s, got %s", secretRefresh))
+	}
+	secrets := controller.SecretsConfig{Store: secretStore, RefreshInterval: secretRefresh, Available: externalSecrets && secretStore != ""}
+	ctrl.Log.Info("checked for the External Secrets Operator", "externalSecretsServed", externalSecrets, "secretsAvailable", secrets.Available, "store", secretStore, "refreshInterval", secretRefresh)
 	must((&controller.ApplicationReconciler{
 		Client:            mgr.GetClient(),
 		Scheme:            scheme,
 		Recorder:          mgr.GetEventRecorder("aegis-controller"),
 		RolloutsAvailable: rollouts,
 		Exposure:          exposure,
+		Secrets:           secrets,
 	}).SetupWithManager(mgr))
 	// Registered with controller-runtime's registry, next to its reconcile and
 	// work queue metrics, and served on the same endpoint.

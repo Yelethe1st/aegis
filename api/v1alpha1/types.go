@@ -49,6 +49,24 @@ type PlatformApplicationSpec struct {
 	// Gateway. See docs/exposure.md.
 	// +optional
 	Exposure *ExposureSpec `json:"exposure,omitempty"`
+	// Secrets mounts secrets from the tenant's secret store as read-only
+	// files. See docs/secrets.md.
+	// +kubebuilder:validation:MaxItems=10
+	// +listType=map
+	// +listMapKey=name
+	// +optional
+	Secrets []SecretSpec `json:"secrets,omitempty"`
+}
+
+// SecretSpec names one secret in the tenant's secret store.
+type SecretSpec struct {
+	// Name of the secret in the store, under the tenant's own prefix: the
+	// platform reads <namespace>/<name>. Each of its keys becomes a file in
+	// /var/run/secrets/aegis/<name>/.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=56
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	Name string `json:"name"`
 }
 
 type ExposureSpec struct {
