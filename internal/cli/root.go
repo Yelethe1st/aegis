@@ -21,7 +21,7 @@ var version = "dev"
 func NewRootCommand() *cobra.Command {
 	root := &cobra.Command{
 		Use:     "aegisctl",
-		Short:   "Render, validate and inspect Aegis PlatformApplications",
+		Short:   "Render, validate and inspect Aegis PlatformApplications, and serve them to AI assistants",
 		Long:    "aegisctl renders and validates PlatformApplication manifests for review in Git, and reads\napplication status. It never writes to a cluster: submit changes through GitOps.",
 		Version: version,
 		// main prints errors itself, so output matches the pre-Cobra CLI
@@ -29,7 +29,7 @@ func NewRootCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
-	root.AddCommand(newRenderCommand(), newValidateCommand(), newStatusCommand())
+	root.AddCommand(newRenderCommand(), newValidateCommand(), newStatusCommand(), newMCPCommand())
 	return root
 }
 

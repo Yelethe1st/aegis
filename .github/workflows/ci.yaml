@@ -101,6 +101,7 @@ jobs:
       - run: make test-gateway
       - run: make secrets-up
       - run: make test-secrets
+      - run: make test-assistant
       - run: make gitops-up
       - run: make test-gitops
       - if: failure()

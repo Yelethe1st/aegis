@@ -140,6 +140,21 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 		Expect(strings.TrimSpace(res.Stdout) == "true").To(Equal(allowed), "%s %s %s in %s", actor, verb, resource, ns)
 	}
 	developer := func(ns string) string { return "system:serviceaccount:" + ns + ":developer" }
+	assistant := func(ns string) string { return "system:serviceaccount:" + ns + ":assistant" }
+	// tokenFor asks whether actor may mint a token for one named ServiceAccount.
+	tokenFor := func(actor, ns, serviceAccount string) bool {
+		GinkgoHelper()
+		review := map[string]any{
+			"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview",
+			"spec": map[string]any{"user": actor, "resourceAttributes": map[string]string{
+				"namespace": ns, "verb": "create", "resource": "serviceaccounts", "subresource": "token", "name": serviceAccount,
+			}},
+		}
+		res, err := utils.KubectlStdin(toJSON(review), "create", "-f", "-", "-o", "jsonpath={.status.allowed}")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Err()).NotTo(HaveOccurred())
+		return strings.TrimSpace(res.Stdout) == "true"
+	}
 
 	BeforeAll(func() {
 		By("loading the probe image into Kind")
@@ -257,6 +272,28 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				access(actor, src, vr[0], vr[1], false)
 			}
 			create(application(run+"-forbidden", dst), actor, "is forbidden")
+
+			By("keeping the AI assistant identity read-only and inside its tenant (ADR 0017)")
+			access(actor, src, "list", "pods.metrics.k8s.io", true)
+			access(actor, dst, "list", "pods.metrics.k8s.io", false)
+			Expect(tokenFor(actor, src, "assistant")).To(BeTrue(), "a developer mints its own tenant's assistant tokens")
+			Expect(tokenFor(actor, dst, "assistant")).To(BeFalse(), "but not the other tenant's")
+			for _, sa := range []string{"developer", "hello", "aegis-secrets", "default"} {
+				Expect(tokenFor(actor, src, sa)).To(BeFalse(), "a developer must not mint a token for %s", sa)
+			}
+			bot := assistant(src)
+			for _, vr := range [][2]string{{"list", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"get", "pods/log"},
+				{"list", "events"}, {"list", "pods.metrics.k8s.io"}} {
+				access(bot, src, vr[0], vr[1], true)
+				access(bot, dst, vr[0], vr[1], false)
+			}
+			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"patch", "platformapplications.platform.aegishq.dev"},
+				{"delete", "platformapplications.platform.aegishq.dev"}, {"patch", "deployments.apps"}, {"patch", "deployments.apps/scale"},
+				{"create", "pods/exec"}, {"create", "pods/portforward"}, {"delete", "pods"}, {"get", "secrets"}, {"get", "deployments.apps"},
+				{"create", "serviceaccounts/token"}, {"get", "externalsecrets.external-secrets.io"}} {
+				access(bot, src, vr[0], vr[1], false)
+			}
+			Expect(tokenFor(bot, src, "assistant")).To(BeFalse(), "the assistant cannot renew its own token")
 
 			probeAll := func(mode string) {
 				GinkgoHelper()

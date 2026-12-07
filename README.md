@@ -82,7 +82,10 @@ Inspect an existing application:
 Add `--output json --require-ready` for a scriptable readiness check, or `--diagnose`
 to list the application's Pods and recent Events. See [application status](docs/application-status.md).
 
-The CLI does not write to Kubernetes. Submit declarations through your reviewed
+The CLI does not write to Kubernetes. `aegisctl mcp` serves the same read-only
+view to AI assistants such as Claude Code or Cursor, and turns right-sizing
+suggestions into reviewed edits of the declaration file; see
+[AI assistants](docs/assistant.md). Submit declarations through your reviewed
 GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
 To try the complete local Git-to-cluster path, run `make gitops-up` after
 `make local-up`, then follow the [GitOps workflow](gitops/README.md). The local fixture
@@ -116,6 +119,7 @@ make gateway-up               # cert-manager, Envoy Gateway and the platform Gat
 make test-gateway             # Kind e2e: HTTPS exposure, tenant hostnames, request-weighted canary
 make secrets-up               # External Secrets Operator and a per-tenant Vault store in Kind
 make test-secrets             # Kind e2e: secret mounts, rotation, cross-tenant refusal
+make test-assistant           # Kind e2e: aegisctl mcp as an AI assistant, read-only and tenant-scoped
 make local-down               # deletes the entire aegis Kind cluster
 ```
 

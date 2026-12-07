@@ -108,6 +108,16 @@ rules:
   - apiGroups: [external-secrets.io]
     resources: [externalsecrets, secretstores]
     verbs: [get, list, watch]
+  # Current CPU and memory use, from metrics-server.
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+  # Short-lived tokens for the tenant's read-only assistant identity, and
+  # no other ServiceAccount (ADR 0017).
+  - apiGroups: ['']
+    resources: [serviceaccounts/token]
+    resourceNames: [assistant]
+    verbs: [create]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -115,6 +125,36 @@ metadata: {name: developer, namespace: team-payments}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: developer}
 subjects:
   - {kind: ServiceAccount, name: developer, namespace: team-payments}
+---
+# The identity an AI assistant's aegisctl mcp server runs as: it reads the
+# tenant's applications, Pods, Events, logs and Pod metrics, and nothing
+# else. It cannot write anything, so a confused or manipulated assistant
+# cannot change the cluster even if the server had a bug. ADR 0017.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: assistant, namespace: team-payments}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant, namespace: team-payments}
+rules:
+  - apiGroups: [platform.aegishq.dev]
+    resources: [platformapplications]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant, namespace: team-payments}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant}
+subjects:
+  - {kind: ServiceAccount, name: assistant, namespace: team-payments}
 ---
 # Signed admission: images from the project registry must carry a keyless
 # Cosign signature from the tenant paved road (tenant-release.yaml on main),

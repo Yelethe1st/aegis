@@ -55,6 +55,7 @@ repo as technical debt to fix, not choices to keep.
 | Controller testing | Three layers, all required: (1) unit tests for pure logic (the fake client is allowed only here); (2) envtest integration tests with the generated CRDs for defaulting, validation, status subresource, finalizers and owner references; (3) Kind-based e2e tests with Ginkgo/Gomega for GC, networking, tenant isolation and the GitOps flow. envtest has no garbage collector, so GC assertions belong in e2e. |
 | Workload hardening | Kubernetes docs: Pod Security Standards ("restricted" profile), Pod Security Admission, Configure a Security Context |
 | Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart) |
+| AI assistant (`aegisctl mcp`) | Model Context Protocol specification (tools, annotations, stdio transport); official MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`); Kubernetes docs: RBAC, TokenRequest (`kubectl create token`), Resource Metrics API; ADR 0017 |
 | aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
 | GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options. One cluster per environment, promotion by reviewed commit (ADR 0010) |
 | Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies` (per-team signed admission in `config/tenants`; per-environment overlays in `config/overlays`), decisions in ADR 0008 and ADR 0009 |
@@ -108,7 +109,10 @@ without traffic routing are recorded in
 [ADR 0015](docs/adr/0015-exposure-and-tls.md). The lab's dev-mode Vault over
 plain HTTP, the Vault image set over its chart's default, and the placeholder
 account and region in `config/secrets/eks` are recorded in
-[ADR 0016](docs/adr/0016-secrets-and-workload-identity.md).
+[ADR 0016](docs/adr/0016-secrets-and-workload-identity.md). No admission cap on
+assistant-proposed changes, the untested-in-Kind Prometheus history source and
+the MCP SDK pinned below its latest release are recorded in
+[ADR 0017](docs/adr/0017-ai-assistant-access.md).
 
 ## Commands
 
@@ -126,6 +130,7 @@ make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Ro
 make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/100-app benchmark
 make gateway-up && make test-gateway             # Envoy Gateway, lab CA, HTTPS exposure, weighted canary
 make secrets-up && make test-secrets             # External Secrets Operator, lab Vault, mounts, rotation
+make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)
