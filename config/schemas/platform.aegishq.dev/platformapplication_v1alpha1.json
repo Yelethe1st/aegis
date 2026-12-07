@@ -225,6 +225,32 @@
             }
           ],
           "additionalProperties": false
+        },
+        "secrets": {
+          "description": "Secrets mounts secrets from the tenant's secret store as read-only\nfiles. See docs/secrets.md.",
+          "items": {
+            "description": "SecretSpec names one secret in the tenant's secret store.",
+            "properties": {
+              "name": {
+                "description": "Name of the secret in the store, under the tenant's own prefix: the\nplatform reads <namespace>/<name>. Each of its keys becomes a file in\n/var/run/secrets/aegis/<name>/.",
+                "maxLength": 56,
+                "minLength": 1,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "maxItems": 10,
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+            "name"
+          ],
+          "x-kubernetes-list-type": "map"
         }
       },
       "required": [
