@@ -59,10 +59,11 @@ repo as technical debt to fix, not choices to keep.
 | aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
 | GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options. One cluster per environment, promotion by reviewed commit (ADR 0010) |
 | Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies` (per-team signed admission in `config/tenants`; per-environment overlays in `config/overlays`), decisions in ADR 0008 and ADR 0009 |
-| Supply chain | Trivy docs (image scanning, secret scanning, SBOM); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
+| Supply chain | Trivy docs (image scanning, secret scanning, SBOM); Trivy Operator docs (vulnerability, config audit and exposed-secret reports); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
-| Roadmap: EKS | EKS Best Practices Guide; Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks`; ADR 0011 |
+| Roadmap: EKS | EKS Best Practices Guide (including Karpenter); Karpenter docs (NodePools, disruption and consolidation); Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks` (Karpenter submodule); ADR 0011 |
 | Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
+| Roadmap: cost | OpenCost docs (install, Prometheus configuration, allocation API); ADR 0003 (Atlas leads OpenCost) |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
