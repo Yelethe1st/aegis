@@ -63,7 +63,7 @@ repo as technical debt to fix, not choices to keep.
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
 | Roadmap: EKS | EKS Best Practices Guide (including Karpenter); Karpenter docs (NodePools, disruption and consolidation); Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks` (Karpenter submodule); ADR 0011 |
 | Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
-| Roadmap: cost | OpenCost docs (install, Prometheus configuration, allocation API); ADR 0003 (Atlas leads OpenCost) |
+| Roadmap: cost | OpenCost docs (install, Prometheus configuration, allocation API); ADR 0003 (Aegis leads OpenCost; Atlas reuses it) |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |

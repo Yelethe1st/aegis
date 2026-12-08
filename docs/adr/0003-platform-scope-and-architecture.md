@@ -174,8 +174,10 @@ services. The two do not duplicate each other's evidence.
   Terraform modules ([ADR 0011](0011-aws-foundations.md)). The repositories and
   Terraform state stay separate.
 - For items on both roadmaps: Aegis owns Velero and database restore and chooses
-  the chaos tool; Atlas leads OpenCost and cost attribution; both run a
-  noisy-neighbour experiment, Aegis on CPU and API quota, Atlas on GPU queueing.
+  the chaos tool; Aegis leads OpenCost and cost attribution (CPU and memory per
+  tenant and application), and Atlas reuses that install and adds GPU cost;
+  both run a noisy-neighbour experiment, Aegis on CPU and API quota, Atlas on
+  GPU queueing.
 - Atlas may later deploy its CPU services as `PlatformApplication`s. That would
   make Atlas a consumer of the Aegis API, with no Atlas-specific code in Aegis.
 
