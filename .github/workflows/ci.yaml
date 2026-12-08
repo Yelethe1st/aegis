@@ -1,9 +1,16 @@
 name: CI
 on:
+  # Documentation-only changes skip CI. Path filters do not apply to tag
+  # pushes, so a release always runs everything.
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
+  # The full e2e run on one cluster, nightly (see the integration job).
+  schedule:
+    - cron: '17 3 * * *'
 permissions:
   contents: read
 jobs:
@@ -62,10 +69,19 @@ jobs:
         with:
           persist-credentials: false
       - run: make infra-check
+  # Kind e2e. Pushes and pull requests run three shards in parallel, each on
+  # its own cluster with only the add-ons its suites need (scripts/ci/e2e.sh).
+  # The nightly schedule and release tags run every stage on one cluster, as
+  # the shards would miss add-ons that interfere with each other.
   integration:
     needs: [verify, security]
-    timeout-minutes: 125
+    name: integration (${{ matrix.shard }})
+    timeout-minutes: ${{ matrix.shard == 'full' && 125 || 60 }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON((github.event_name == 'schedule' || github.ref_type == 'tag') && '["full"]' || '["core","delivery","scaling"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,52 +96,13 @@ jobs:
           version: v0.31.0
           # Match the Kind node (1.35): kubectl supports only one minor of skew.
           kubectl_version: v1.35.0
-      - run: make local-up
-      # Ginkgo e2e stages; lifecycle and isolation must precede GitOps adoption.
-      - run: make test-lifecycle
-      - run: make test-isolation
-      # Prometheus and Grafana, then the metrics, alert and incident checks
-      # (about 10 minutes: the controller-down alert waits its full 5m).
-      - run: make monitoring-up
-      - run: make test-observability
-      # Argo Rollouts and the canary exercise, which reads the lab Prometheus
-      # (about 6 minutes).
-      - run: make delivery-up
-      - run: make test-delivery
-      # metrics-server, then HPA scale out/in and the 10/50/100-application
-      # controller benchmark (about 15 minutes: scale-in waits out the HPA's
-      # 5-minute stabilisation window).
-      - run: make scaling-up
-      - run: make test-scaling
-      - run: make gateway-up
-      - run: make test-gateway
-      - run: make secrets-up
-      - run: make test-secrets
-      - run: make test-assistant
-      - run: make gitops-up
-      - run: make test-gitops
+      # Slowest waits: observability's controller-down alert holds its full
+      # 5m, and scaling waits out the HPA's 5-minute scale-in stabilisation.
+      - env:
+          SHARD: ${{ matrix.shard }}
+        run: scripts/ci/e2e.sh "$SHARD"
       - if: failure()
-        run: |
-          kubectl --context kind-aegis get pods -A -o wide
-          # Warning events carry the reason behind ImagePullBackOff, FailedCreate
-          # and admission denials.
-          kubectl --context kind-aegis get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -60
-          kubectl --context kind-aegis get validatingpolicies.policies.kyverno.io || true
-          kubectl --context kind-aegis get networkpolicy,resourcequota -A
-          kubectl --context kind-aegis -n argocd get applications -o yaml || true
-          kubectl --context kind-aegis -n argocd logs statefulset/argocd-application-controller --tail=100 || true
-          kubectl --context kind-aegis -n kube-system logs -l k8s-app=calico-node --tail=50
-          kubectl --context kind-aegis -n aegis-system logs deployment/aegis-controller --tail=150
-          kubectl --context kind-aegis -n monitoring logs deployment/kube-prometheus-stack-operator --tail=50 || true
-          kubectl --context kind-aegis -n monitoring logs statefulset/prometheus-kube-prometheus-stack-prometheus -c prometheus --tail=50 || true
-          kubectl --context kind-aegis get rollouts.argoproj.io,analysisruns.argoproj.io -A -o yaml || true
-          kubectl --context kind-aegis -n argo-rollouts logs deployment/argo-rollouts --tail=100 || true
-          kubectl --context kind-aegis get hpa -A -o wide || true
-          kubectl --context kind-aegis -n kube-system logs deployment/metrics-server --tail=50 || true
-          kubectl --context kind-aegis get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io -A -o yaml || true
-          kubectl --context kind-aegis -n envoy-gateway-system logs deployment/envoy-gateway --tail=100 || true
-          kubectl --context kind-aegis get externalsecrets.external-secrets.io,secretstores.external-secrets.io -A || true
-          kubectl --context kind-aegis -n external-secrets logs deployment/external-secrets --tail=100 || true
+        run: scripts/ci/dump-lab.sh
       - if: always()
         run: make local-down
   # Publish the controller image only for pushes to main or release tags, after

@@ -26,6 +26,12 @@ from the defaults those projects scaffold or document.
    Ginkgo labels (`lifecycle`, `isolation`, `gitops`). Specs still drive the
    cluster through kubectl, as the scaffold's `test/utils` does.
 
+   CI splits the stages into shards, one Kind cluster each, that run in
+   parallel as a GitHub Actions matrix (`scripts/ci/e2e.sh`). Each shard
+   provisions only the add-ons its suites need. Because shards cannot catch
+   add-ons that interfere with each other, the nightly schedule and release
+   tags run every stage on one cluster.
+
 3. **kubeconform skips `CustomResourceDefinition`.** Neither the default
    schema registry nor the CRDs-catalog publishes a schema for the CRD kind
    itself. The generated CRD is instead installed into a real API server on
