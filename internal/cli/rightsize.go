@@ -251,7 +251,50 @@ type recommendation struct {
 	ReservedMemoryAfter  string        `json:"reservedMemoryAfter"`
 	Change               changeRequest `json:"change"`
 	Unchanged            bool          `json:"unchanged"`
-	Notes                []string      `json:"notes"`
+	// Cost is set when the server was given prices (--cpu-price, --memory-price).
+	Cost  *costEstimate `json:"cost,omitempty"`
+	Notes []string      `json:"notes"`
+
+	// The reserved totals above as numbers, for the cost estimate.
+	cpuMilliBefore, cpuMilliAfter, memBytesBefore, memBytesAfter int64
+}
+
+// hoursPerMonth is the month OpenCost uses for monthly rates (365 * 24 / 12).
+const hoursPerMonth = 730
+
+// prices are hourly prices in US dollars, per vCPU and per GiB of memory
+// requested: the same two numbers OpenCost prices requests with (ADR 0018).
+type prices struct {
+	CPUHour, GiBHour float64
+}
+
+// costEstimate prices the reserved requests before and after a change. It
+// prices requests, as OpenCost does for allocated resources, not use.
+type costEstimate struct {
+	Currency      string  `json:"currency"`
+	Basis         string  `json:"basis"`
+	MonthlyBefore float64 `json:"monthlyBefore"`
+	MonthlyAfter  float64 `json:"monthlyAfter"`
+	MonthlySaving float64 `json:"monthlySaving"`
+}
+
+// estimate returns the monthly cost of a recommendation's reserved requests
+// before and after, rounded to cents.
+func (p prices) estimate(r recommendation) *costEstimate {
+	monthly := func(cpuMilli, memBytes int64) float64 {
+		perHour := float64(cpuMilli)/1000*p.CPUHour + float64(memBytes)/(1<<30)*p.GiBHour
+		return perHour * hoursPerMonth
+	}
+	cents := func(v float64) float64 { return math.Round(v*100) / 100 }
+	before, after := monthly(r.cpuMilliBefore, r.memBytesBefore), monthly(r.cpuMilliAfter, r.memBytesAfter)
+	return &costEstimate{
+		Currency: "USD",
+		Basis: fmt.Sprintf("requests priced at %g per vCPU-hour and %g per GiB-hour, %d hours a month",
+			p.CPUHour, p.GiBHour, hoursPerMonth),
+		MonthlyBefore: cents(before),
+		MonthlyAfter:  cents(after),
+		MonthlySaving: cents(before - after),
+	}
 }
 
 func (t *tools) recommendRightsizing(parent context.Context, _ *mcp.CallToolRequest, in rightsizingInput) (*mcp.CallToolResult, recommendation, error) {
@@ -288,7 +331,11 @@ func (t *tools) recommendRightsizing(parent context.Context, _ *mcp.CallToolRequ
 		out.Source, out.Confidence = "metrics-server: current use, one sample", "low"
 		out.Notes = append(out.Notes, "Based on a single sample of current use, which may miss peaks. Configure --prometheus-url for a percentile over a window.")
 	}
-	return nil, recommend(app, u, len(pods), t.limits, out), nil
+	out = recommend(app, u, len(pods), t.limits, out)
+	if t.prices != nil {
+		out.Cost = t.prices.estimate(out)
+	}
+	return nil, out, nil
 }
 
 // recommend is the pure right-sizing calculation.
@@ -364,10 +411,10 @@ func recommend(app *platform.PlatformApplication, u usageHistory, runningPods in
 	} else if app.Spec.Autoscaling == nil {
 		before = 1
 	}
-	out.ReservedCPUBefore = milli(int64(before) * cpuReq.MilliValue())
-	out.ReservedMemoryBefore = bytesQ(int64(before) * memReq.Value())
-	out.ReservedCPUAfter = milli(int64(pods) * cpuMilli)
-	out.ReservedMemoryAfter = bytesQ(int64(pods) * memBytes)
+	out.cpuMilliBefore, out.memBytesBefore = int64(before)*cpuReq.MilliValue(), int64(before)*memReq.Value()
+	out.cpuMilliAfter, out.memBytesAfter = int64(pods)*cpuMilli, int64(pods)*memBytes
+	out.ReservedCPUBefore, out.ReservedMemoryBefore = milli(out.cpuMilliBefore), bytesQ(out.memBytesBefore)
+	out.ReservedCPUAfter, out.ReservedMemoryAfter = milli(out.cpuMilliAfter), bytesQ(out.memBytesAfter)
 	out.Unchanged = out.Change.Replicas == nil && out.Change.CPURequest == "" && out.Change.MemoryRequest == "" &&
 		out.Change.CPULimit == "" && out.Change.MemoryLimit == ""
 	if out.Notes == nil {

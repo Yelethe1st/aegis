@@ -106,8 +106,8 @@ That does not fit Aegis:
   assistant would leak the others'. The standard answer is a label-enforcing
   proxy such as prom-label-proxy in front of it, which the lab does not run.
   The Prometheus source is therefore unit-tested against a fake server, and
-  the Kind e2e uses metrics-server. The lab Prometheus also does not scrape
-  cAdvisor (ADR 0012).
+  the Kind e2e uses metrics-server. The lab Prometheus scrapes cAdvisor
+  since ADR 0018, but is not tenant-scoped.
 - **SDK v1.8.0, not v1.9.0.** v1.9.0 was released on 2026-11-30, less than
   the project's two weeks before it was adopted. Dependabot proposes it once
   its cooldown passes.

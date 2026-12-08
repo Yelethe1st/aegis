@@ -23,3 +23,4 @@ kubectl --context kind-aegis get gateways.gateway.networking.k8s.io,httproutes.g
 kubectl --context kind-aegis -n envoy-gateway-system logs deployment/envoy-gateway --tail=100
 kubectl --context kind-aegis get externalsecrets.external-secrets.io,secretstores.external-secrets.io -A
 kubectl --context kind-aegis -n external-secrets logs deployment/external-secrets --tail=100
+kubectl --context kind-aegis -n opencost logs deployment/opencost --tail=100

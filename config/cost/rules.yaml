@@ -1,0 +1,47 @@
+# Cost per tenant and per application, from the metrics OpenCost exports
+# (ADR 0018): each container's allocated CPU and memory (the larger of its
+# request and use) priced at its node's hourly prices. Unit-tested with
+# promtool (config/cost/tests, make test-alerts). The dashboard
+# (dashboards/aegis-cost.json) reads these.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aegis-cost
+spec:
+  groups:
+    - name: aegis-cost
+      rules:
+        # US dollars per hour for each Pod.
+        - record: pod:aegis_cost_dollars_per_hour:sum
+          expr: |
+            sum by (namespace, pod) (
+              container_cpu_allocation{job="opencost"}
+                * on (node) group_left () max by (node) (node_cpu_hourly_cost{job="opencost"})
+            )
+            +
+            sum by (namespace, pod) (
+              container_memory_allocation_bytes{job="opencost"} / 1073741824
+                * on (node) group_left () max by (node) (node_ram_hourly_cost{job="opencost"})
+            )
+        # Per tenant: the namespace is the tenant.
+        - record: namespace:aegis_cost_dollars_per_hour:sum
+          expr: sum by (namespace) (pod:aegis_cost_dollars_per_hour:sum)
+        # Per application: the controller labels every Pod it runs with
+        # platform.aegishq.dev/application.
+        - record: namespace_application:aegis_cost_dollars_per_hour:sum
+          expr: |
+            sum by (namespace, application) (
+              pod:aegis_cost_dollars_per_hour:sum
+                * on (namespace, pod) group_left (application)
+              label_replace(
+                max by (namespace, pod, label_platform_aegishq_dev_application) (
+                  kube_pod_labels{job="opencost", label_platform_aegishq_dev_application!=""}
+                ),
+                "application", "$1", "label_platform_aegishq_dev_application", "(.+)"
+              )
+            )
+        # The nodes' whole price, and what no Pod is allocated (idle).
+        - record: cluster:aegis_node_cost_dollars_per_hour:sum
+          expr: sum(max by (node) (node_total_hourly_cost{job="opencost"}))
+        - record: cluster:aegis_idle_cost_dollars_per_hour:sum
+          expr: cluster:aegis_node_cost_dollars_per_hour:sum - scalar(sum(pod:aegis_cost_dollars_per_hour:sum))

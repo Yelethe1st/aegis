@@ -69,6 +69,12 @@ A conversation goes like this:
 - Replicas cannot be set while autoscaling owns them; change its bounds
   instead.
 
+## Cost
+
+Add `--cpu-price` and `--memory-price`, the hourly prices OpenCost uses, and
+each recommendation includes the monthly cost of the reserved requests
+before and after, and the saving. See [cost](cost.md).
+
 ## Usage data
 
 Without `--prometheus-url`, usage is one sample from metrics-server, and

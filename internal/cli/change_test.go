@@ -188,6 +188,12 @@ func TestRecommend(t *testing.T) {
 	if r.ReservedCPUBefore != "12" || r.ReservedCPUAfter != "1720m" {
 		t.Fatalf("reserved: %s -> %s", r.ReservedCPUBefore, r.ReservedCPUAfter)
 	}
+	// Priced at the lab's OpenCost prices: 12 vCPU and 3GiB before, 1.72 vCPU
+	// and 288Mi after, 730 hours a month.
+	cost := prices{CPUHour: 0.031611, GiBHour: 0.004237}.estimate(r)
+	if cost.MonthlyBefore != 286.19 || cost.MonthlyAfter != 40.56 || cost.MonthlySaving != 245.63 || cost.Currency != "USD" {
+		t.Fatalf("cost: %+v", cost)
+	}
 
 	// One busy replica grows; its limits rise with the requests.
 	r = recommend(app(1, "100m", "64Mi"), usageHistory{TotalCPUMilli: 900, PodMemoryBytes: 200 << 20}, 1, testLimits(), recommendation{})
@@ -282,5 +288,25 @@ func TestRedact(t *testing.T) {
 	}
 	if n < 6 {
 		t.Errorf("counted %d redactions", n)
+	}
+}
+
+func TestMCPPriceFlags(t *testing.T) {
+	for _, tc := range []struct {
+		cpu, mem float64
+		ok       bool
+	}{
+		{0.031611, 0.004237, true},
+		{0.031611, 0, false}, // both or neither
+		{-1, 0.004237, false},
+		{5000, 0.004237, false},
+	} {
+		o := &mcpOptions{namespaces: []string{"team-payments"}, maxReplicas: 10, maxCPU: "2", maxMemory: "2Gi",
+			timeout: time.Second, cpuPrice: tc.cpu, memoryPrice: tc.mem, kubeconfig: filepath.Join(t.TempDir(), "missing")}
+		_, err := o.server()
+		priceErr := err != nil && strings.Contains(err.Error(), "price")
+		if priceErr == tc.ok {
+			t.Errorf("cpu %v memory %v: %v", tc.cpu, tc.mem, err)
+		}
 	}
 }

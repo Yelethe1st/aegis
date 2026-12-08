@@ -85,7 +85,9 @@ to list the application's Pods and recent Events. See [application status](docs/
 The CLI does not write to Kubernetes. `aegisctl mcp` serves the same read-only
 view to AI assistants such as Claude Code or Cursor, and turns right-sizing
 suggestions into reviewed edits of the declaration file; see
-[AI assistants](docs/assistant.md). Submit declarations through your reviewed
+[AI assistants](docs/assistant.md). With prices, it also estimates what a change
+saves; the platform team sees cost per tenant and per application through OpenCost
+([cost](docs/cost.md)). Submit declarations through your reviewed
 GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
 To try the complete local Git-to-cluster path, run `make gitops-up` after
 `make local-up`, then follow the [GitOps workflow](gitops/README.md). The local fixture
@@ -108,7 +110,7 @@ make test-lifecycle           # Kind e2e: mutates only the sample application
 make test-isolation           # Kind e2e: RBAC, network isolation and quotas in both tenants
 make gitops-up                # hand application declarations to Argo CD
 make test-gitops              # Kind e2e: commits, drift repair, health, revert and prune
-make test-alerts              # promtool unit tests for the controller's alert rules
+make test-alerts              # promtool unit tests for the alert and cost recording rules
 make monitoring-up            # Prometheus and Grafana in Kind (kube-prometheus-stack)
 make test-observability       # Kind e2e: scrapes, alerts, dashboard, incident exercise
 make delivery-up              # Argo Rollouts and canary analysis in Kind (after monitoring-up)
@@ -119,6 +121,8 @@ make gateway-up               # cert-manager, Envoy Gateway and the platform Gat
 make test-gateway             # Kind e2e: HTTPS exposure, tenant hostnames, request-weighted canary
 make secrets-up               # External Secrets Operator and a per-tenant Vault store in Kind
 make test-secrets             # Kind e2e: secret mounts, rotation, cross-tenant refusal
+make cost-up                  # OpenCost in Kind, at fixed lab prices (after monitoring-up)
+make test-cost                # Kind e2e: cost per tenant and application; tenants kept out
 make test-assistant           # Kind e2e: aegisctl mcp as an AI assistant, read-only and tenant-scoped
 make local-down               # deletes the entire aegis Kind cluster
 ```

@@ -47,6 +47,7 @@ type mcpOptions struct {
 	kubeconfig, context, repo, prometheusURL, maxCPU, maxMemory string
 	namespaces                                                  []string
 	maxReplicas                                                 int32
+	cpuPrice, memoryPrice                                       float64
 	timeout                                                     time.Duration
 }
 
@@ -80,6 +81,8 @@ func newMCPCommand() *cobra.Command {
 	f.Int32Var(&o.maxReplicas, "max-replicas", 10, "highest replica or maxReplicas count a change may set")
 	f.StringVar(&o.maxCPU, "max-cpu", "2", "highest CPU request or limit a change may set")
 	f.StringVar(&o.maxMemory, "max-memory", "2Gi", "highest memory request or limit a change may set")
+	f.Float64Var(&o.cpuPrice, "cpu-price", 0, "US dollars per vCPU-hour requested, as OpenCost prices it; with --memory-price, recommendations include a monthly cost")
+	f.Float64Var(&o.memoryPrice, "memory-price", 0, "US dollars per GiB-hour of memory requested, as OpenCost prices it")
 	f.StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file; defaults to normal Kubernetes loading rules")
 	f.StringVar(&o.context, "context", "", "kubeconfig context")
 	f.DurationVar(&o.timeout, "timeout", 20*time.Second, "timeout for each tool's API requests")
@@ -111,6 +114,15 @@ func (o *mcpOptions) server() (*mcp.Server, error) {
 	}
 	if limits.MaxMemory, err = resource.ParseQuantity(o.maxMemory); err != nil || limits.MaxMemory.Sign() <= 0 {
 		return nil, fmt.Errorf("invalid --max-memory %q", o.maxMemory)
+	}
+	var p *prices
+	if o.cpuPrice != 0 || o.memoryPrice != 0 {
+		for name, v := range map[string]float64{"--cpu-price": o.cpuPrice, "--memory-price": o.memoryPrice} {
+			if !(v > 0 && v < 1000) {
+				return nil, fmt.Errorf("%s must be a positive hourly price below 1000, set together with the other price", name)
+			}
+		}
+		p = &prices{CPUHour: o.cpuPrice, GiBHour: o.memoryPrice}
 	}
 	repo := ""
 	if o.repo != "" {
@@ -148,7 +160,7 @@ func (o *mcpOptions) server() (*mcp.Server, error) {
 	}
 	t := &tools{
 		namespaces: o.namespaces, cs: cs, dyn: dyn, repo: repo, limits: limits,
-		usage: &metricsAPIUsage{cs: cs}, history: history, timeout: o.timeout,
+		usage: &metricsAPIUsage{cs: cs}, history: history, prices: p, timeout: o.timeout,
 	}
 	return t.server(), nil
 }
@@ -163,6 +175,7 @@ type tools struct {
 	limits     changeLimits
 	usage      usageReader
 	history    historyReader
+	prices     *prices
 	timeout    time.Duration
 }
 

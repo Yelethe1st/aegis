@@ -1,0 +1,60 @@
+# OpenCost chart values for the Kind lab (make cost-up). ADR 0018.
+#
+# OpenCost reads container use from the lab Prometheus (cAdvisor, enabled in
+# deploy/monitoring/values.yaml) and emits the Kubernetes object metrics it
+# needs itself, so the lab runs no kube-state-metrics. Prices are fixed lab
+# prices, not a cloud's: see opencost.customPricing.
+
+podSecurityContext:
+  runAsNonRoot: true
+  # The user the OpenCost image declares.
+  runAsUser: 1001
+  runAsGroup: 1001
+  seccompProfile: {type: RuntimeDefault}
+
+opencost:
+  # The UI and the MCP server have no authentication, and the API has no
+  # per-namespace authorization: they would show every tenant's cost to
+  # whoever reached them. Only the API runs, for the platform team.
+  ui:
+    enabled: false
+  mcp:
+    enabled: false
+
+  exporter:
+    defaultClusterId: aegis-kind
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+
+  # OpenCost's documented default custom prices (configs/default.json, based
+  # on GCP us-central1), in US dollars per hour: per vCPU and per GiB of
+  # memory. The chart's own defaults (CPU 1.25, RAM 0.50) are placeholders.
+  # The same two prices go to aegisctl mcp --cpu-price and --memory-price.
+  customPricing:
+    enabled: true
+    provider: custom
+    costModel:
+      description: Aegis Kind lab prices (OpenCost defaults)
+      CPU: "0.031611"
+      spotCPU: "0.006655"
+      RAM: "0.004237"
+      spotRAM: "0.000892"
+      GPU: "0.95"
+      storage: "0.00005479452"
+      zoneNetworkEgress: "0.01"
+      regionNetworkEgress: "0.01"
+      internetNetworkEgress: "0.12"
+
+  metrics:
+    serviceMonitor:
+      enabled: true
+      additionalLabels: {app.kubernetes.io/part-of: aegis}
+
+  prometheus:
+    internal:
+      enabled: true
+      serviceName: kube-prometheus-stack-prometheus
+      namespaceName: monitoring
+      port: 9090

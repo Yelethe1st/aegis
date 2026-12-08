@@ -1,8 +1,10 @@
 # kube-prometheus-stack values for the disposable Kind lab (make
 # monitoring-up). Only what Aegis's own monitoring needs: the Prometheus
-# Operator, one Prometheus and Grafana. Cluster component scraping, the
-# default rules, node-exporter, kube-state-metrics and Alertmanager are off
-# to keep the lab small; alerts are read from Prometheus's API (ADR 0012).
+# Operator, one Prometheus and Grafana, plus the kubelet's cAdvisor
+# container metrics that OpenCost prices (ADR 0018). Other cluster component
+# scraping, the default rules, node-exporter, kube-state-metrics and
+# Alertmanager are off to keep the lab small; alerts are read from
+# Prometheus's API (ADR 0012).
 crds:
   enabled: true
 defaultRules:
@@ -15,8 +17,26 @@ nodeExporter:
   enabled: false
 kubeApiServer:
   enabled: false
+# cAdvisor only: per-container CPU and memory use, which OpenCost reads
+# (ADR 0018). The kubelet's own and probe metrics stay off, and only the
+# series OpenCost queries are kept. The chart's default TLS settings for the
+# kubelet apply.
 kubelet:
-  enabled: false
+  enabled: true
+  serviceMonitor:
+    kubelet: false
+    probes: false
+    resource: false
+    cAdvisor: true
+    cAdvisorInterval: 30s
+    cAdvisorMetricRelabelings:
+      - sourceLabels: [__name__]
+        action: keep
+        regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_cpu_cfs_(periods|throttled_periods)_total|container_network_(receive|transmit)_bytes_total|container_fs_usage_bytes
+      # cgroup series without a Pod (the node, the runtime) are not allocated.
+      - sourceLabels: [id, pod]
+        action: drop
+        regex: '.+;'
 kubeControllerManager:
   enabled: false
 coreDns:
@@ -45,12 +65,17 @@ prometheus:
     retention: 1d
     scrapeInterval: 30s
     evaluationInterval: 30s
-    # Only Aegis's own ServiceMonitors and rules (config/prometheus), not
-    # whatever tenants might create.
+    # Only Aegis's own ServiceMonitors and rules (config/prometheus), the
+    # kubelet's (monitoring) and OpenCost's (opencost), not whatever tenants
+    # might create. The chart labels its kubelet ServiceMonitor part-of
+    # kube-prometheus-stack, and it is the only one of the chart's monitors
+    # switched on above.
     serviceMonitorSelector:
-      matchLabels: {app.kubernetes.io/part-of: aegis}
+      matchExpressions:
+        - {key: app.kubernetes.io/part-of, operator: In, values: [aegis, kube-prometheus-stack]}
     serviceMonitorNamespaceSelector:
-      matchLabels: {kubernetes.io/metadata.name: aegis-system}
+      matchExpressions:
+        - {key: kubernetes.io/metadata.name, operator: In, values: [aegis-system, monitoring, opencost]}
     ruleSelector:
       matchLabels: {app.kubernetes.io/part-of: aegis}
     ruleNamespaceSelector:

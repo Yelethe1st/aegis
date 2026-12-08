@@ -63,7 +63,7 @@ repo as technical debt to fix, not choices to keep.
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
 | Roadmap: EKS | EKS Best Practices Guide (including Karpenter); Karpenter docs (NodePools, disruption and consolidation); Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks` (Karpenter submodule); ADR 0011 |
 | Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
-| Roadmap: cost | OpenCost docs (install, Prometheus configuration, allocation API); ADR 0003 (Aegis leads OpenCost; Atlas reuses it) |
+| Cost attribution | OpenCost docs (Helm install, Prometheus configuration, on-prem custom pricing, allocation API, exported metrics); Prometheus docs (recording rules, naming); ADR 0003 (Aegis leads OpenCost; Atlas reuses it); ADR 0018 |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
@@ -113,7 +113,10 @@ account and region in `config/secrets/eks` are recorded in
 [ADR 0016](docs/adr/0016-secrets-and-workload-identity.md). No admission cap on
 assistant-proposed changes, the untested-in-Kind Prometheus history source and
 the MCP SDK pinned below its latest release are recorded in
-[ADR 0017](docs/adr/0017-ai-assistant-access.md).
+[ADR 0017](docs/adr/0017-ai-assistant-access.md). The lab's OpenCost prices,
+the absence of a tenant-facing cost view, the kubelet scrape's chart-default
+TLS settings and the per-node pull of digest-pinned images are recorded in
+[ADR 0018](docs/adr/0018-cost-attribution.md).
 
 ## Commands
 
@@ -131,6 +134,7 @@ make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Ro
 make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/100-app benchmark
 make gateway-up && make test-gateway             # Envoy Gateway, lab CA, HTTPS exposure, weighted canary
 make secrets-up && make test-secrets             # External Secrets Operator, lab Vault, mounts, rotation
+make cost-up && make test-cost                   # OpenCost, cost per tenant and application (after monitoring-up)
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies

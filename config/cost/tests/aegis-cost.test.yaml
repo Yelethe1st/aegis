@@ -1,0 +1,60 @@
+# promtool unit tests for config/cost/rules.yaml (make test-alerts). The
+# Makefile extracts the PrometheusRule's groups to cost-rules.yaml next to
+# this file. Prices are powers of two so the expected sums are exact.
+rule_files: [cost-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: cost per Pod, tenant and application, and idle cost
+    interval: 1m
+    input_series:
+      # OpenCost's node prices carry its own Pod's labels; the rules ignore them.
+      - series: 'node_cpu_hourly_cost{job="opencost", node="n1", namespace="opencost", pod="opencost-x"}'
+        values: '0.25x5'
+      - series: 'node_ram_hourly_cost{job="opencost", node="n1", namespace="opencost", pod="opencost-x"}'
+        values: '0.125x5'
+      - series: 'node_total_hourly_cost{job="opencost", node="n1", namespace="opencost", pod="opencost-x"}'
+        values: '4x5'
+      # team-payments/hello: 0.5 CPU and 2GiB -> 0.125 + 0.25.
+      - series: 'container_cpu_allocation{job="opencost", namespace="team-payments", pod="hello-a", container="app", node="n1"}'
+        values: '0.5x5'
+      - series: 'container_memory_allocation_bytes{job="opencost", namespace="team-payments", pod="hello-a", container="app", node="n1"}'
+        values: '2147483648x5'
+      - series: 'kube_pod_labels{job="opencost", namespace="team-payments", pod="hello-a", label_platform_aegishq_dev_application="hello"}'
+        values: '1x5'
+      # A Pod in team-payments that is not an application: the tenant pays,
+      # no application does.
+      - series: 'container_cpu_allocation{job="opencost", namespace="team-payments", pod="debug", container="sh", node="n1"}'
+        values: '0.5x5'
+      - series: 'container_memory_allocation_bytes{job="opencost", namespace="team-payments", pod="debug", container="sh", node="n1"}'
+        values: '0x5'
+      - series: 'kube_pod_labels{job="opencost", namespace="team-payments", pod="debug"}'
+        values: '1x5'
+      # team-orders/hello, the same name in another tenant: 0.25 CPU and 1GiB.
+      - series: 'container_cpu_allocation{job="opencost", namespace="team-orders", pod="hello-b", container="app", node="n1"}'
+        values: '0.25x5'
+      - series: 'container_memory_allocation_bytes{job="opencost", namespace="team-orders", pod="hello-b", container="app", node="n1"}'
+        values: '1073741824x5'
+      - series: 'kube_pod_labels{job="opencost", namespace="team-orders", pod="hello-b", label_platform_aegishq_dev_application="hello"}'
+        values: '1x5'
+    promql_expr_test:
+      - expr: pod:aegis_cost_dollars_per_hour:sum
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'pod:aegis_cost_dollars_per_hour:sum{namespace="team-payments", pod="hello-a"}', value: 0.375}
+          - {labels: 'pod:aegis_cost_dollars_per_hour:sum{namespace="team-payments", pod="debug"}', value: 0.125}
+          - {labels: 'pod:aegis_cost_dollars_per_hour:sum{namespace="team-orders", pod="hello-b"}', value: 0.1875}
+      - expr: namespace:aegis_cost_dollars_per_hour:sum
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'namespace:aegis_cost_dollars_per_hour:sum{namespace="team-payments"}', value: 0.5}
+          - {labels: 'namespace:aegis_cost_dollars_per_hour:sum{namespace="team-orders"}', value: 0.1875}
+      - expr: namespace_application:aegis_cost_dollars_per_hour:sum
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'namespace_application:aegis_cost_dollars_per_hour:sum{namespace="team-payments", application="hello"}', value: 0.375}
+          - {labels: 'namespace_application:aegis_cost_dollars_per_hour:sum{namespace="team-orders", application="hello"}', value: 0.1875}
+      - expr: cluster:aegis_idle_cost_dollars_per_hour:sum
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'cluster:aegis_idle_cost_dollars_per_hour:sum', value: 3.3125}

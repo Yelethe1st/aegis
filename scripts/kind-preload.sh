@@ -30,8 +30,14 @@ for image in "$@"; do
   # pulled multi-platform image has only that platform's layers, and saving
   # the whole index fails. Docker before 28 has no --platform and saves the
   # one platform it stores.
-  if docker save --platform "$platform" -o "$work/image.tar" "$image" 2>/dev/null ||
-    { ! docker save --help | grep -q -- --platform && docker save -o "$work/image.tar" "$image"; }; then
+  # A reference pinned by digest (repo:tag@sha256:…, as the OpenCost chart
+  # uses) is saved without its name, so Kind would import it unnamed and the
+  # kubelet could not find it. Those go to the per-node pull below, which
+  # stores them by digest.
+  if [[ "$image" != *@sha256:* ]] && {
+    docker save --platform "$platform" -o "$work/image.tar" "$image" 2>/dev/null ||
+      { ! docker save --help | grep -q -- --platform && docker save -o "$work/image.tar" "$image"; }
+  }; then
     kind load image-archive --name "$cluster" "$work/image.tar"
     echo "preloaded $image ($platform)"
     continue
