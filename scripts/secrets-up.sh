@@ -53,7 +53,12 @@ vault=(helm --kube-context kind-aegis --namespace vault)
 ./scripts/kind-preload.sh "$VAULT_IMAGE"
 "${vault[@]}" upgrade --install vault "$work/vault.tgz" -f deploy/secrets/vault-values.yaml -f "$work/token.yaml" --wait --timeout 5m
 # The chart's StatefulSet uses the OnDelete strategy, which rollout status
-# does not support: wait for the Pod instead.
+# does not support: wait for the Pod instead. kubectl wait fails at once on a
+# Pod that does not exist yet, so first wait for the StatefulSet to create it.
+for _ in $(seq 60); do
+  k -n vault get pod/vault-0 >/dev/null 2>&1 && break
+  sleep 2
+done
 k -n vault wait --for=condition=Ready pod/vault-0 --timeout=300s
 
 # Configured on every run: a dev-mode Vault forgets everything when its Pod

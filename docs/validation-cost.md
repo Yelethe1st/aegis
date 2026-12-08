@@ -63,6 +63,11 @@ whole Docker VM's 11 vCPUs.
 - **An e2e cleanup deadlocked.** Ginkgo runs cleanups in reverse order, so
   waiting for the port-forward ran before stopping it. One cleanup now does
   both, in order.
+- **CI's core shard raced the Vault Pod** (not part of this stage). `make
+  secrets-up` waited for `pod/vault-0` before its StatefulSet had created
+  it, and `kubectl wait` fails at once on a missing Pod. The shorter shard
+  reached that point sooner than the serial run had. The script now waits
+  for the Pod to exist first.
 - **Host load broke the long-running lab** (API server TLS timeouts after
   22 hours with every add-on installed). The lab was recreated with only
   the cost shard's add-ons.
