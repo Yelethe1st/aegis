@@ -21,7 +21,7 @@ updates:
       kubernetes:
         patterns: ["k8s.io/*", "sigs.k8s.io/*"]
   - package-ecosystem: docker
-    directories: [/, /examples/hello, /examples/probe, /examples/git-server]
+    directories: [/, /examples/hello, /examples/probe, /examples/git-server, /examples/secret-fixture]
     schedule: {interval: weekly}
     cooldown: {default-days: 14}
     groups:
