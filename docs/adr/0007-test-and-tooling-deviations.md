@@ -29,8 +29,8 @@ from the defaults those projects scaffold or document.
    CI splits the stages into shards, one Kind cluster each, that run in
    parallel as a GitHub Actions matrix (`scripts/ci/e2e.sh`). Each shard
    provisions only the add-ons its suites need. Because shards cannot catch
-   add-ons that interfere with each other, the nightly schedule and release
-   tags run every stage on one cluster.
+   add-ons that interfere with each other, the nightly schedule, manual runs
+   (`workflow_dispatch`) and release tags run every stage on one cluster.
 
 3. **kubeconform skips `CustomResourceDefinition`.** Neither the default
    schema registry nor the CRDs-catalog publishes a schema for the CRD kind

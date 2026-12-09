@@ -11,6 +11,8 @@ on:
   # The full e2e run on one cluster, nightly (see the integration job).
   schedule:
     - cron: '17 3 * * *'
+  # The same full run on demand: gh workflow run CI
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -71,8 +73,8 @@ jobs:
       - run: make infra-check
   # Kind e2e. Pushes and pull requests run four shards in parallel, each on
   # its own cluster with only the add-ons its suites need (scripts/ci/e2e.sh).
-  # The nightly schedule and release tags run every stage on one cluster, as
-  # the shards would miss add-ons that interfere with each other.
+  # The nightly schedule, manual runs and release tags run every stage on one
+  # cluster, as the shards would miss add-ons that interfere with each other.
   integration:
     needs: [verify, security]
     name: integration (${{ matrix.shard }})
@@ -81,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'schedule' || github.ref_type == 'tag') && '["full"]' || '["core","delivery","scaling","cost"]') }}
+        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["full"]' || '["core","delivery","scaling","cost"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
