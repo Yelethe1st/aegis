@@ -153,7 +153,9 @@ var _ = Describe("Secrets", Ordered, Label("secrets"), func() {
 	It("mounts a tenant's secret as a file, under the application's own identity", func() {
 		apply(declaration(ns, secret))
 		ready(ns)
-		Expect(fileDigest()).To(Equal(digest(value)))
+		// The kubelet writes a Secret volume's files after the Pod starts, so
+		// the first read can find the file still empty.
+		Eventually(fileDigest).WithTimeout(time.Minute).Should(Equal(digest(value)))
 		Expect(kubectl("-n", ns, "get", "pods", "-l", "platform.aegishq.dev/application="+app, "-o", "jsonpath={.items[0].spec.serviceAccountName}")).To(Equal(app))
 		Expect(kubectl("-n", ns, "get", "secret", object, "-o", "jsonpath={.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}")).
 			To(Equal("ExternalSecret/"+object), "the operator owns the Secret it writes")

@@ -70,6 +70,13 @@ The promtool tests cover:
   while another project's Gradle containers ran. The lab was recreated
   with only the scanning shard's add-ons.
 
+- **Two timing races in other stages showed up in CI** (not part of this
+  stage). The secrets spec read the mounted file before the kubelet had
+  written it, and found it empty; it now polls. The gateway spec counted
+  requests as soon as the promoted weights were set, before Envoy had them,
+  and saw 17 requests reach v1; it now waits 15 seconds, as it already did
+  at the 10% step.
+
 ## Found, not fixed here
 
 - `KSV-0021`: Aegis sets `runAsUser: 10001` but no `runAsGroup`, so the

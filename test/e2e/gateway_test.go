@@ -283,6 +283,7 @@ var _ = Describe("Gateway", Ordered, Label("gateway"), func() {
 		By("promoting v2 after the pause")
 		ready(5 * time.Minute)
 		Eventually(weights).WithTimeout(time.Minute).Should(Equal(app + "-stable=100 " + app + "-canary=0 "))
+		time.Sleep(15 * time.Second) // let the new weights reach Envoy, as at the 10% step
 		after := read()
 		time.Sleep(15 * time.Second)
 		final := read()
