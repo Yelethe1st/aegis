@@ -200,7 +200,7 @@ var _ = Describe("Workload scanning (Trivy Operator)", Ordered, Label("scanning"
 				HaveField("Target", HaveSuffix("etc/aegis/deploy-key.pem")),
 			)))
 			raw = out
-		}).WithTimeout(10*time.Minute).WithPolling(15*time.Second).Should(Succeed())
+		}).WithTimeout(10 * time.Minute).WithPolling(15 * time.Second).Should(Succeed())
 
 		By("leaving the key's value out of the report and the metrics")
 		Expect(strings.Contains(raw, plantedBody)).To(BeFalse(), "an exposed-secret report contains the planted value")
