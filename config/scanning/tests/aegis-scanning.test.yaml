@@ -1,0 +1,75 @@
+# promtool unit tests for config/scanning/rules.yaml (make test-alerts). The
+# Makefile extracts the PrometheusRule's groups to scanning-rules.yaml next to
+# this file.
+rule_files: [scanning-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: an exposed secret fires at once, per workload, and rides through a rescan
+    interval: 1m
+    input_series:
+      # Two findings in one workload, reported per severity.
+      - series: 'trivy_image_exposedsecrets{job="trivy-operator", namespace="team-payments", resource_kind="ReplicaSet", resource_name="api-7d9", container_name="main", severity="High"}'
+        values: '0x2 1x10 _x10 1x5'
+      - series: 'trivy_image_exposedsecrets{job="trivy-operator", namespace="team-payments", resource_kind="ReplicaSet", resource_name="api-7d9", container_name="main", severity="Critical"}'
+        values: '0x2 1x10 _x10 1x5'
+      # Another tenant's clean workload.
+      - series: 'trivy_image_exposedsecrets{job="trivy-operator", namespace="team-orders", resource_kind="ReplicaSet", resource_name="web-5c4", container_name="main", severity="High"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: AegisExposedSecret, exp_alerts: []}
+      - eval_time: 3m
+        alertname: AegisExposedSecret
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: team-payments, resource_kind: ReplicaSet, resource_name: api-7d9}
+            exp_annotations:
+              summary: ReplicaSet team-payments/api-7d9 runs an image with an exposed secret.
+              description: The workload's ExposedSecretReport names the rule and file, not the value. Rotate the credential first, then rebuild the image without it.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegisexposedsecret
+      # The report is being replaced (no samples from minute 14 to 23), and
+      # the last one is out of the 5-minute lookback by minute 19: still firing.
+      - eval_time: 20m
+        alertname: AegisExposedSecret
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: team-payments, resource_kind: ReplicaSet, resource_name: api-7d9}
+            exp_annotations:
+              summary: ReplicaSet team-payments/api-7d9 runs an image with an exposed secret.
+              description: The workload's ExposedSecretReport names the rule and file, not the value. Rotate the credential first, then rebuild the image without it.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegisexposedsecret
+
+  - name: critical vulnerabilities fire after 15 minutes; other severities never do
+    interval: 1m
+    input_series:
+      - series: 'trivy_image_vulnerabilities{job="trivy-operator", namespace="team-orders", resource_kind="ReplicaSet", resource_name="web-5c4", container_name="main", severity="Critical"}'
+        values: '0x5 2x30'
+      - series: 'trivy_image_vulnerabilities{job="trivy-operator", namespace="team-orders", resource_kind="ReplicaSet", resource_name="web-5c4", container_name="sidecar", severity="Critical"}'
+        values: '0x5 1x30'
+      - series: 'trivy_image_vulnerabilities{job="trivy-operator", namespace="team-payments", resource_kind="ReplicaSet", resource_name="api-7d9", container_name="main", severity="High"}'
+        values: '9x35'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: AegisCriticalVulnerability, exp_alerts: []} # pending
+      - eval_time: 21m
+        alertname: AegisCriticalVulnerability
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-orders, resource_kind: ReplicaSet, resource_name: web-5c4}
+            exp_annotations:
+              summary: ReplicaSet team-orders/web-5c4 runs an image with 3 critical vulnerabilities.
+              description: A critical vulnerability was found in an image that is already running. The workload's VulnerabilityReport lists each one and its fixed version.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegiscriticalvulnerability
+
+  - name: scanner down fires after 15 minutes, including when the target is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="trivy-operator", namespace="trivy-system", instance="10.0.0.9:8080"}'
+        values: '1x5 0x20'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: AegisScannerDown, exp_alerts: []}
+      - {eval_time: 18m, alertname: AegisScannerDown, exp_alerts: []} # pending
+      - eval_time: 22m
+        alertname: AegisScannerDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Trivy Operator has not been scraped successfully for 15 minutes.
+              description: Running workloads are not being rescanned, and the scanning alerts cannot fire.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegisscannerdown

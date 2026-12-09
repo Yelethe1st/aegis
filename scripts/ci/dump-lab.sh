@@ -24,3 +24,7 @@ kubectl --context kind-aegis -n envoy-gateway-system logs deployment/envoy-gatew
 kubectl --context kind-aegis get externalsecrets.external-secrets.io,secretstores.external-secrets.io -A
 kubectl --context kind-aegis -n external-secrets logs deployment/external-secrets --tail=100
 kubectl --context kind-aegis -n opencost logs deployment/opencost --tail=100
+# Report names and counts only: report contents can name a finding's file.
+kubectl --context kind-aegis get vulnerabilityreports.aquasecurity.github.io,configauditreports.aquasecurity.github.io,exposedsecretreports.aquasecurity.github.io -A
+kubectl --context kind-aegis -n trivy-system get jobs,pods
+kubectl --context kind-aegis -n trivy-system logs deployment/trivy-operator --tail=100

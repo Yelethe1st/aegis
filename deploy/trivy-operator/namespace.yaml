@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trivy-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Only the platform Prometheus reaches the operator, on its metrics port, and
+# only the namespace's own scan jobs reach the Trivy server, which has no
+# token. The operator, server and scan jobs need egress (the API server,
+# image registries and Trivy's vulnerability database), so egress is open.
+# ADR 0019.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trivy-operator
+  namespace: trivy-system
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}
+      ports:
+        - {protocol: TCP, port: 8080}
+    - from:
+        - podSelector: {}
+      ports:
+        - {protocol: TCP, port: 4954}

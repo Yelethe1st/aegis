@@ -2,5 +2,6 @@
   "team-payments": "ghcr.io/yelethe1st/aegis-payments-hello@sha256:748e138162e24893562214674fcf22ac40a8e29aa27215fca25eeeeb5c63d855",
   "team-orders": "ghcr.io/yelethe1st/aegis-orders-hello@sha256:b659060365720b92d9dee05bb428af151081ad9703f415aa05aab15536948033",
   "platform": "ghcr.io/yelethe1st/aegis-controller@sha256:38d322eff78b6be31b7125955349d45e31cb4e8da2ee0d5d546c162f79bc6abc",
-  "unsigned": "ghcr.io/yelethe1st/aegis-unsigned-fixture@sha256:dd247701bcf69eee24967e902c95927acf05d7ccbb0458767522e484d40b24b0"
+  "unsigned": "ghcr.io/yelethe1st/aegis-unsigned-fixture@sha256:dd247701bcf69eee24967e902c95927acf05d7ccbb0458767522e484d40b24b0",
+  "secret-fixture": "ghcr.io/yelethe1st/aegis-secret-fixture@sha256:5c701e7d66f7464c721b9356de5eb0b65f0b4fbb8f158c922cf136f731565f74"
 }

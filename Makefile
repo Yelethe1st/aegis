@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost test-assistant infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning test-assistant infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -77,6 +77,12 @@ test-secrets:
 test-cost:
 	$(E2E) -ginkgo.label-filter=cost
 
+# Needs make scanning-up. Checks that Trivy Operator scans each tenant's
+# running workloads, reports a planted secret without its value, and that
+# each tenant reads only its own reports. ADR 0019.
+test-scanning:
+	$(E2E) -ginkgo.label-filter=scanning
+
 # Drives aegisctl mcp as an AI assistant would, with the tenant's read-only
 # assistant token; needs metrics-server (scaling-up). ADR 0017.
 test-assistant: build
@@ -106,9 +112,9 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/cost config/delivery config/gateway config/secrets/kind config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
+	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/cost config/scanning config/delivery config/gateway config/secrets/kind config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
 		kubectl kustomize "$$k" && echo ---; done; \
-	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml deploy/opencost/namespace.yaml; do \
+	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml deploy/opencost/namespace.yaml deploy/trivy-operator/namespace.yaml; do \
 		cat "$$f" && echo ---; done; \
 	  go run ./cmd/aegisctl render --name rendered --namespace team-payments --image registry.example.com/rendered:v1; \
 	} | $(KUBECONFORM) -strict -summary -kubernetes-version $(KUBECONFORM_K8S_VERSION) \
@@ -140,10 +146,11 @@ test-promotion: policy-tools
 ALERT_TESTS = .local/alert-tests
 test-alerts: monitoring-tools
 	rm -rf $(ALERT_TESTS) && mkdir -p $(ALERT_TESTS) && cp config/prometheus/tests/*.yaml $(ALERT_TESTS)/
-	cp config/cost/tests/*.yaml $(ALERT_TESTS)/
+	cp config/cost/tests/*.yaml config/scanning/tests/*.yaml $(ALERT_TESTS)/
 	go run ./hack/prometheus-rules config/prometheus/rules.yaml > $(ALERT_TESTS)/rules.yaml
 	go run ./hack/prometheus-rules config/cost/rules.yaml > $(ALERT_TESTS)/cost-rules.yaml
-	./bin/promtool check rules $(ALERT_TESTS)/rules.yaml $(ALERT_TESTS)/cost-rules.yaml
+	go run ./hack/prometheus-rules config/scanning/rules.yaml > $(ALERT_TESTS)/scanning-rules.yaml
+	./bin/promtool check rules $(ALERT_TESTS)/rules.yaml $(ALERT_TESTS)/cost-rules.yaml $(ALERT_TESTS)/scanning-rules.yaml
 	./bin/promtool test rules $(ALERT_TESTS)/*.test.yaml
 
 monitoring-tools:
@@ -176,6 +183,11 @@ secrets-up:
 # prices (ADR 0018). Needs make monitoring-up.
 cost-up: monitoring-tools
 	./scripts/cost-up.sh
+
+# Trivy Operator in the Kind lab: rescans tenant workloads while they run,
+# with alerts in the lab Prometheus (ADR 0019). Needs make monitoring-up.
+scanning-up: monitoring-tools
+	./scripts/scanning-up.sh
 
 # Refresh the third-party CRDs the envtest suite loads (Argo Rollouts'
 # Rollout, Gateway API's HTTPRoute, the External Secrets Operator's

@@ -59,7 +59,7 @@ repo as technical debt to fix, not choices to keep.
 | aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
 | GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options. One cluster per environment, promotion by reviewed commit (ADR 0010) |
 | Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies` (per-team signed admission in `config/tenants`; per-environment overlays in `config/overlays`), decisions in ADR 0008 and ADR 0009 |
-| Supply chain | Trivy docs (image scanning, secret scanning, SBOM); Trivy Operator docs (vulnerability, config audit and exposed-secret reports); CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
+| Supply chain | Trivy docs (image scanning, secret scanning, SBOM); Trivy Operator docs (Helm install, vulnerability, config audit and exposed-secret reports, metrics, scan job settings); ADR 0019; CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
 | Roadmap: EKS | EKS Best Practices Guide (including Karpenter); Karpenter docs (NodePools, disruption and consolidation); Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks` (Karpenter submodule); ADR 0011 |
 | Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
@@ -116,7 +116,10 @@ the MCP SDK pinned below its latest release are recorded in
 [ADR 0017](docs/adr/0017-ai-assistant-access.md). The lab's OpenCost prices,
 the absence of a tenant-facing cost view, the kubelet scrape's chart-default
 TLS settings and the per-node pull of digest-pinned images are recorded in
-[ADR 0018](docs/adr/0018-cost-attribution.md).
+[ADR 0018](docs/adr/0018-cost-attribution.md). The lab's scan of tenant
+namespaces only, the skipped `aegis.local/` images, the Trivy server's
+`emptyDir` database and the unsigned, ungated secret fixture are recorded in
+[ADR 0019](docs/adr/0019-workload-scanning.md).
 
 ## Commands
 
@@ -135,6 +138,7 @@ make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/10
 make gateway-up && make test-gateway             # Envoy Gateway, lab CA, HTTPS exposure, weighted canary
 make secrets-up && make test-secrets             # External Secrets Operator, lab Vault, mounts, rotation
 make cost-up && make test-cost                   # OpenCost, cost per tenant and application (after monitoring-up)
+make scanning-up && make test-scanning           # Trivy Operator, reports per tenant, planted secret never shown (after monitoring-up)
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies

@@ -1,0 +1,49 @@
+# Alerts on Trivy Operator's findings in running workloads (ADR 0019), from
+# the finding counts it exports per workload and severity. The metrics carry
+# the workload's namespace (the ServiceMonitor honours the operator's labels),
+# so an alert names the tenant. Unit-tested with promtool
+# (config/scanning/tests, make test-alerts). Runbook:
+# docs/runbooks/scanning-alerts.md.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aegis-scanning
+spec:
+  groups:
+    - name: aegis-scanning
+      rules:
+        - alert: AegisExposedSecret
+          # At once: the credential is already in a running image.
+          expr: |
+            sum by (namespace, resource_kind, resource_name) (
+              trivy_image_exposedsecrets{job="trivy-operator"}
+            ) > 0
+          # Reports are rescanned daily, and the series is briefly absent
+          # while a report is replaced: do not resolve and refire.
+          keep_firing_for: 30m
+          labels: {severity: critical}
+          annotations:
+            summary: '{{ $labels.resource_kind }} {{ $labels.namespace }}/{{ $labels.resource_name }} runs an image with an exposed secret.'
+            description: The workload's ExposedSecretReport names the rule and file, not the value. Rotate the credential first, then rebuild the image without it.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegisexposedsecret
+        - alert: AegisCriticalVulnerability
+          expr: |
+            sum by (namespace, resource_kind, resource_name) (
+              trivy_image_vulnerabilities{job="trivy-operator", severity="Critical"}
+            ) > 0
+          for: 15m
+          keep_firing_for: 30m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.resource_kind }} {{ $labels.namespace }}/{{ $labels.resource_name }} runs an image with {{ $value }} critical vulnerabilities.'
+            description: A critical vulnerability was found in an image that is already running. The workload's VulnerabilityReport lists each one and its fixed version.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegiscriticalvulnerability
+        - alert: AegisScannerDown
+          # Without the operator, no findings would look like no problems.
+          expr: absent(up{job="trivy-operator", namespace="trivy-system"} == 1)
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: Trivy Operator has not been scraped successfully for 15 minutes.
+            description: Running workloads are not being rescanned, and the scanning alerts cannot fire.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/scanning-alerts.md#aegisscannerdown

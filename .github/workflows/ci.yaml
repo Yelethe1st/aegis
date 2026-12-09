@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
       - run: make infra-check
-  # Kind e2e. Pushes and pull requests run four shards in parallel, each on
+  # Kind e2e. Pushes and pull requests run five shards in parallel, each on
   # its own cluster with only the add-ons its suites need (scripts/ci/e2e.sh).
   # The nightly schedule, manual runs and release tags run every stage on one
   # cluster, as the shards would miss add-ons that interfere with each other.
@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["full"]' || '["core","delivery","scaling","cost"]') }}
+        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["full"]' || '["core","delivery","scaling","cost","scanning"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

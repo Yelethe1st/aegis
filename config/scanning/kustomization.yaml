@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Alerts on Trivy Operator's findings in running workloads (ADR 0019). Needs
+# the Prometheus Operator and Trivy Operator; the Kind lab applies it in
+# make scanning-up.
+namespace: aegis-system
+labels:
+  # The lab Prometheus (deploy/monitoring/values.yaml) selects on this label.
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - rules.yaml

@@ -1,0 +1,105 @@
+# Trivy Operator chart values for the Kind lab (make scanning-up). ADR 0019.
+#
+# The operator rescans running workloads: vulnerability, configuration audit
+# and exposed-secret reports, written next to each workload. Tenants read
+# their own namespace's reports (config/tenants); Prometheus scrapes the
+# operator's finding counts, and config/scanning alerts on them.
+
+# The lab scans tenant workloads. The platform's add-ons are third-party
+# images scanned upstream, and scanning each of them in every lab and CI
+# cluster would cost more than the lab has. Aegis's own controller image is
+# gated by make security-check before release. ADR 0019.
+excludeNamespaces: >-
+  kube-*,default,local-path-storage,calico-*,tigera-operator,kyverno,monitoring,opencost,argocd,argo-rollouts,envoy-gateway-system,aegis-gateway,cert-manager,external-secrets,vault,trivy-system,aegis-system
+
+operator:
+  # Cluster-wide assessments (nodes, cluster RBAC, compliance) need the
+  # node collector's host mounts, which the restricted profile forbids.
+  # Configuration audit still covers each namespace's RBAC.
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: false
+  rbacAssessmentScannerEnabled: false
+  # Reports are kept while the workload runs; the lab has a few, so
+  # rescanning daily is cheap.
+  scannerReportTTL: 24h
+  scanJobsConcurrentLimit: 3
+  # One Trivy server holds the vulnerability database and the scan jobs
+  # query it. In Standalone mode every scan job downloads and unpacks the
+  # database itself (about 150MiB compressed), which needs over 500MiB per
+  # job and was OOM-killed at the chart's limit.
+  builtInTrivyServer: true
+  # Finding counts only: the info metrics carry finding details (for
+  # exposed secrets, the rule and file) at high cardinality.
+  metricsFindingsEnabled: true
+  metricsExposedSecretInfo: false
+
+image:
+  tag: "0.36.1@sha256:05191a514247ae644dd5cc71306a94f44faff0a6a3fa817235911b911ecebcb9"
+
+podSecurityContext:
+  runAsNonRoot: true
+  # The user the operator image declares.
+  runAsUser: 10000
+  runAsGroup: 10000
+  seccompProfile: {type: RuntimeDefault}
+
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+
+resources:
+  requests: {cpu: 20m, memory: 128Mi}
+  limits: {memory: 512Mi}
+
+trivyOperator:
+  # Scan jobs run in trivy-system, not in the tenant's namespace, so they
+  # use none of the tenant's quota and need no tenant network policy.
+  scanJobsInSameNamespace: false
+  # Image mode pulls from the registry; the aegis.local/ lab images exist
+  # only on the Kind nodes, so they are skipped (ADR 0008, ADR 0019).
+  excludeImages: "aegis.local/*"
+  scanJobPodTemplatePodSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10000
+    runAsGroup: 10000
+    seccompProfile: {type: RuntimeDefault}
+  scanJobPodTemplateContainerSecurityContext:
+    privileged: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: {drop: [ALL]}
+
+trivy:
+  image:
+    tag: "0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c"
+  command: image
+  # The server keeps the database in an emptyDir: a restarted server
+  # downloads it again, and the lab needs no volume.
+  storageClassEnabled: false
+  server:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      runAsGroup: 65534
+      fsGroup: 65534
+      seccompProfile: {type: RuntimeDefault}
+    securityContext:
+      privileged: false
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+  severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+
+serviceMonitor:
+  enabled: true
+  labels:
+    app.kubernetes.io/part-of: aegis
+  # Findings only: the operator's controller-runtime and work-queue series
+  # were 97% of what it exported in the lab.
+  endpointAdditionalProperties:
+    metricRelabelings:
+      - sourceLabels: [__name__]
+        action: keep
+        regex: trivy_.*

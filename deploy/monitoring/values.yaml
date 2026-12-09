@@ -66,8 +66,8 @@ prometheus:
     scrapeInterval: 30s
     evaluationInterval: 30s
     # Only Aegis's own ServiceMonitors and rules (config/prometheus), the
-    # kubelet's (monitoring) and OpenCost's (opencost), not whatever tenants
-    # might create. The chart labels its kubelet ServiceMonitor part-of
+    # kubelet's (monitoring), OpenCost's (opencost) and Trivy Operator's
+    # (trivy-system), not whatever tenants might create. The chart labels its kubelet ServiceMonitor part-of
     # kube-prometheus-stack, and it is the only one of the chart's monitors
     # switched on above.
     serviceMonitorSelector:
@@ -75,7 +75,7 @@ prometheus:
         - {key: app.kubernetes.io/part-of, operator: In, values: [aegis, kube-prometheus-stack]}
     serviceMonitorNamespaceSelector:
       matchExpressions:
-        - {key: kubernetes.io/metadata.name, operator: In, values: [aegis-system, monitoring, opencost]}
+        - {key: kubernetes.io/metadata.name, operator: In, values: [aegis-system, monitoring, opencost, trivy-system]}
     ruleSelector:
       matchLabels: {app.kubernetes.io/part-of: aegis}
     ruleNamespaceSelector:

@@ -112,6 +112,12 @@ rules:
   - apiGroups: [metrics.k8s.io]
     resources: [pods]
     verbs: [get, list]
+  # Read-only: Trivy Operator's findings for the tenant's own running
+  # workloads (ADR 0019). Exposed-secret reports name the rule and file,
+  # never the value. Cluster-scoped reports are not granted.
+  - apiGroups: [aquasecurity.github.io]
+    resources: [vulnerabilityreports, configauditreports, exposedsecretreports]
+    verbs: [get, list, watch]
   # Short-lived tokens for the tenant's read-only assistant identity, and
   # no other ServiceAccount (ADR 0017).
   - apiGroups: ['']
