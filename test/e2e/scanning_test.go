@@ -44,6 +44,10 @@ var _ = Describe("Workload scanning (Trivy Operator)", Ordered, Label("scanning"
 				Repository string `json:"repository"`
 			} `json:"artifact"`
 			Summary map[string]int `json:"summary"`
+			Checks  []struct {
+				CheckID string `json:"checkID"`
+				Success bool   `json:"success"`
+			} `json:"checks"`
 			Secrets []struct {
 				RuleID   string `json:"ruleID"`
 				Severity string `json:"severity"`
@@ -170,7 +174,7 @@ var _ = Describe("Workload scanning (Trivy Operator)", Ordered, Label("scanning"
 				g.Expect(found[0].Report.Summary).To(HaveKey("criticalCount"))
 			}).WithTimeout(10*time.Minute).WithPolling(15*time.Second).Should(Succeed(), ns)
 
-			By("auditing the configuration Aegis rendered: no high or critical findings")
+			By("auditing the configuration Aegis rendered: no high or critical findings, and a group ID above 10000")
 			Eventually(func(g Gomega) {
 				items, _, err := reports(ns, "configauditreports")
 				g.Expect(err).NotTo(HaveOccurred())
@@ -178,6 +182,9 @@ var _ = Describe("Workload scanning (Trivy Operator)", Ordered, Label("scanning"
 				g.Expect(found).To(HaveLen(1), "config audit reports for %s/%s", ns, name)
 				g.Expect(found[0].Report.Summary["criticalCount"]).To(BeZero())
 				g.Expect(found[0].Report.Summary["highCount"]).To(BeZero())
+				for _, c := range found[0].Report.Checks {
+					g.Expect(c.CheckID == "KSV-0021" && !c.Success).To(BeFalse(), "KSV-0021: runAsGroup at or below 10000")
+				}
 			}).WithTimeout(5*time.Minute).WithPolling(15*time.Second).Should(Succeed(), ns)
 		}
 	})

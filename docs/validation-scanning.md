@@ -52,7 +52,7 @@ The promtool tests cover:
 | Trivy database download, once, by the server | About 40 seconds |
 | Series the operator exports | 2,218 before keeping only `trivy_*`, 78 after |
 | The tenants' signed hello release, scanned with today's database | Go standard library only: 1 medium, 6 unknown |
-| Configuration findings on the sample `hello` | `KSV-0125` medium (the `aegis.local/` lab registry is not trusted) and `KSV-0021` low (group ID 10000 or below) |
+| Configuration findings on the sample `hello` | `KSV-0125` medium (the `aegis.local/` lab registry is not trusted) and, before `runAsGroup` was set, `KSV-0021` low (group ID 10000 or below) |
 
 ## Issues found and fixed
 
@@ -77,11 +77,12 @@ The promtool tests cover:
   and saw 17 requests reach v1; it now waits 15 seconds, as it already did
   at the 10% step.
 
-## Found, not fixed here
+## Fixed after this stage
 
-- `KSV-0021`: Aegis sets `runAsUser: 10001` but no `runAsGroup`, so the
-  group is the image's. Setting `runAsGroup: 10001` in the rendered Pod is
-  a small controller change for a later commit.
+- `KSV-0021`: Aegis set `runAsUser: 10001` but no `runAsGroup`, so the
+  group was the image's. Rendered Pods now also set `runAsGroup: 10001`;
+  the envtest suite checks it, and the scanning e2e fails if a tenant
+  application's configuration audit reports `KSV-0021` again.
 
 ## Not validated
 

@@ -149,6 +149,7 @@ var _ = Describe("PlatformApplication Controller", func() {
 			Expect(pod.SecurityContext).NotTo(BeNil())
 			Expect(pod.SecurityContext.RunAsNonRoot).To(HaveValue(BeTrue()))
 			Expect(pod.SecurityContext.RunAsUser).To(HaveValue(Equal(int64(10001))))
+			Expect(pod.SecurityContext.RunAsGroup).To(HaveValue(Equal(int64(10001))))
 			Expect(pod.SecurityContext.SeccompProfile).NotTo(BeNil())
 			Expect(pod.SecurityContext.SeccompProfile.Type).To(Equal(corev1.SeccompProfileTypeRuntimeDefault))
 

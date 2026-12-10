@@ -60,8 +60,8 @@ kubectl --context kind-aegis -n team-payments port-forward service/hello 8080:80
 curl http://localhost:8080
 ```
 
-Expect `Hello from Aegis`. The workload exposes TCP 8080, runs as UID 10001, and
-requires no writable filesystem. To render a declaration for review:
+Expect `Hello from Aegis`. The workload exposes TCP 8080, runs as UID and GID 10001,
+and requires no writable filesystem. To render a declaration for review:
 
 ```sh
 ./bin/aegisctl render --name payments --namespace team-payments \

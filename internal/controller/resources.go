@@ -15,7 +15,8 @@ import (
 const (
 	containerName = "app"
 	portName      = "http"
-	// workloadUID is the non-root user every application container runs as.
+	// workloadUID is the non-root user and group every application container
+	// runs as.
 	workloadUID int64 = 10001
 	// preStopSleepSeconds is well inside the default 30s termination grace
 	// period, leaving the application time to drain after SIGTERM.
@@ -66,6 +67,7 @@ func hardenPod(pod *corev1.PodSpec, secrets bool) {
 	pod.SecurityContext = &corev1.PodSecurityContext{
 		RunAsNonRoot:   ptr.To(true),
 		RunAsUser:      ptr.To(workloadUID),
+		RunAsGroup:     ptr.To(workloadUID),
 		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 	}
 	if secrets {

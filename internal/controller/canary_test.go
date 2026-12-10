@@ -202,6 +202,7 @@ var _ = Describe("Canary strategy", func() {
 			Expect(pod.Spec.AutomountServiceAccountToken).To(HaveValue(BeFalse()))
 			Expect(pod.Spec.SecurityContext.RunAsNonRoot).To(HaveValue(BeTrue()))
 			Expect(pod.Spec.SecurityContext.RunAsUser).To(HaveValue(Equal(int64(10001))))
+			Expect(pod.Spec.SecurityContext.RunAsGroup).To(HaveValue(Equal(int64(10001))))
 			Expect(pod.Spec.SecurityContext.SeccompProfile.Type).To(Equal(corev1.SeccompProfileTypeRuntimeDefault))
 			sc := pod.Spec.Containers[0].SecurityContext
 			Expect(sc.ReadOnlyRootFilesystem).To(HaveValue(BeTrue()))
