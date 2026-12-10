@@ -58,6 +58,15 @@ spec:
         - {protocol: TCP, port: http}
   egress:
     - to: [{podSelector: {}}]
+    # The tenant-scoped Prometheus API (config/tenant-metrics), which still
+    # checks the caller's token for this namespace. ADR 0020.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus-tenancy}
+      ports:
+        - {protocol: TCP, port: 8443}
     - to:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: kube-system}
@@ -112,6 +121,12 @@ rules:
   - apiGroups: [metrics.k8s.io]
     resources: [pods]
     verbs: [get, list]
+  # This namespace's series from the platform Prometheus, through the
+  # tenant-scoped API (config/tenant-metrics, ADR 0020). Not a real
+  # subresource: the proxy asks the API server about it, nothing serves it.
+  - apiGroups: ['']
+    resources: [namespaces/metrics]
+    verbs: [get]
   # Read-only: Trivy Operator's findings for the tenant's own running
   # workloads (ADR 0019). Exposed-secret reports name the rule and file,
   # never the value. Cluster-scoped reports are not granted.
@@ -154,6 +169,10 @@ rules:
   - apiGroups: [metrics.k8s.io]
     resources: [pods]
     verbs: [get, list]
+  # Usage history, through the tenant-scoped Prometheus API (ADR 0020).
+  - apiGroups: ['']
+    resources: [namespaces/metrics]
+    verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

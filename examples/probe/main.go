@@ -35,11 +35,22 @@ func run(args []string) error {
 		return nil
 	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe load TARGET [PER_SECOND]")
+		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe tcp HOST:PORT | probe load TARGET [PER_SECOND]")
 	}
 	mode, target := args[0], args[1]
 	if mode == "load" {
 		return run([]string{"load", target, "20"})
+	}
+	if mode == "tcp" {
+		// A TCP connection is enough to show the network allows it; the
+		// service behind it does its own authentication.
+		conn, err := net.DialTimeout("tcp", target, 3*time.Second)
+		if err != nil {
+			return err
+		}
+		conn.Close()
+		fmt.Printf("PASS connected %s\n", target)
+		return nil
 	}
 	if mode == "dns-udp" || mode == "dns-tcp" {
 		network := "udp"

@@ -1,0 +1,16 @@
+# One certificate for every tenant's wildcard name. Tenants never see it:
+# it lives in the Gateway's namespace, which tenants cannot read.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: aegis-gateway
+  namespace: aegis-gateway
+spec:
+  secretName: aegis-gateway-tls
+  duration: 720h # 30 days
+  renewBefore: 240h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames:
+    - '*.team-payments.apps.aegis.internal'
+    - '*.team-orders.apps.aegis.internal'
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: aegis-lab-ca}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 )
@@ -262,6 +264,84 @@ func TestPrometheusHistory(t *testing.T) {
 	}
 	if _, err := p.history(context.Background(), "team-payments", "empty", "7d"); err == nil || !strings.Contains(err.Error(), "no usage history") {
 		t.Fatalf("empty history: %v", err)
+	}
+}
+
+// The tenant-scoped endpoint (ADR 0020) authorizes the token for the
+// namespace parameter. The token goes only over HTTPS, and only reads.
+func TestPrometheusClientCredentials(t *testing.T) {
+	type seen struct{ auth, ns, method string }
+	var got []seen
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, seen{r.Header.Get("Authorization"), r.URL.Query().Get("namespace"), r.Method})
+		switch r.URL.Query().Get("namespace") {
+		case "team-orders":
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		default:
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1,"1"]}]}}`))
+		}
+	})
+	config := &rest.Config{BearerToken: "assistant-token"}
+	config.Wrap(readOnly)
+
+	tlsSrv := httptest.NewTLSServer(handler)
+	defer tlsSrv.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsSrv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(tlsSrv.URL)
+	if _, err := prometheusClient(u, "", "", config, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	wrongName, err := prometheusClient(u, ca, "prometheus-tenancy.monitoring.svc", config, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&prometheusHistory{base: u, client: wrongName}).history(context.Background(), "team-payments", "checkout", "7d"); err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("verified a certificate for another name: %v", err)
+	}
+	client, err := prometheusClient(u, ca, "", config, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &prometheusHistory{base: u, client: client}
+	if _, err := p.history(context.Background(), "team-payments", "checkout", "7d"); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != (seen{"Bearer assistant-token", "team-payments", http.MethodGet}) {
+		t.Fatalf("over HTTPS: %+v", got)
+	}
+	if _, err := p.history(context.Background(), "team-orders", "checkout", "7d"); err == nil || !strings.Contains(err.Error(), "refused access to namespace team-orders") {
+		t.Fatalf("forbidden namespace: %v", err)
+	}
+	if _, err := client.Post(tlsSrv.URL+"/api/v1/query", "application/x-www-form-urlencoded", strings.NewReader("query=up")); err == nil {
+		t.Fatal("POST was sent")
+	}
+
+	plain := httptest.NewServer(handler)
+	defer plain.Close()
+	u, _ = url.Parse(plain.URL)
+	if _, err := prometheusClient(u, ca, "", config, time.Second); err == nil {
+		t.Fatal("accepted a CA file for plain HTTP")
+	}
+	if _, err := prometheusClient(u, "", "prometheus", config, time.Second); err == nil {
+		t.Fatal("accepted a TLS server name for plain HTTP")
+	}
+	client, err = prometheusClient(u, "", "", config, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	p = &prometheusHistory{base: u, client: client}
+	if _, err := p.history(context.Background(), "team-payments", "checkout", "7d"); err != nil {
+		t.Fatal(err)
+	}
+	if got[0].auth != "" {
+		t.Fatal("sent the token over plain HTTP")
+	}
+	if _, err := client.Post(plain.URL+"/api/v1/query", "application/x-www-form-urlencoded", strings.NewReader("query=up")); err == nil {
+		t.Fatal("POST was sent over plain HTTP")
 	}
 }
 

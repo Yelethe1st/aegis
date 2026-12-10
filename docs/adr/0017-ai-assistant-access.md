@@ -103,11 +103,9 @@ That does not fit Aegis:
   for an assistant's proposal, as for anyone's.
 - **Prometheus history needs a tenant-scoped endpoint.** A shared
   Prometheus holds every tenant's metrics, and handing it to one tenant's
-  assistant would leak the others'. The standard answer is a label-enforcing
-  proxy such as prom-label-proxy in front of it, which the lab does not run.
-  The Prometheus source is therefore unit-tested against a fake server, and
-  the Kind e2e uses metrics-server. The lab Prometheus scrapes cAdvisor
-  since ADR 0018, but is not tenant-scoped.
+  assistant would leak the others'. Resolved by ADR 0020: the platform's
+  kube-rbac-proxy and prom-label-proxy endpoint, which the Kind e2e now
+  uses for a right-sizing history.
 - **SDK v1.8.0, not v1.9.0.** v1.9.0 was released on 2026-11-30, less than
   the project's two weeks before it was adopted. Dependabot proposes it once
   its cooldown passes.

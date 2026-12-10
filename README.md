@@ -87,7 +87,8 @@ view to AI assistants such as Claude Code or Cursor, and turns right-sizing
 suggestions into reviewed edits of the declaration file; see
 [AI assistants](docs/assistant.md). With prices, it also estimates what a change
 saves; the platform team sees cost per tenant and per application through OpenCost
-([cost](docs/cost.md)). Trivy Operator rescans running workloads, and each
+([cost](docs/cost.md)), and each tenant reads its own namespace's metrics and cost
+through a tenant-scoped Prometheus API ([tenant metrics](docs/tenant-metrics.md)). Trivy Operator rescans running workloads, and each
 tenant reads the vulnerability, configuration and exposed-secret reports for
 its own namespace ([scanning](docs/scanning.md)). Submit declarations through your reviewed
 GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
@@ -127,6 +128,8 @@ make cost-up                  # OpenCost in Kind, at fixed lab prices (after mon
 make test-cost                # Kind e2e: cost per tenant and application; tenants kept out
 make scanning-up              # Trivy Operator in Kind: rescans running tenant workloads (after monitoring-up)
 make test-scanning            # Kind e2e: reports per tenant, a planted secret never shown, alerts
+make tenant-metrics-up        # tenant-scoped Prometheus API in Kind (after monitoring-up, cost-up, scaling-up)
+make test-tenant-metrics      # Kind e2e: each tenant reads only its own series and cost; assistant history
 make test-assistant           # Kind e2e: aegisctl mcp as an AI assistant, read-only and tenant-scoped
 make local-down               # deletes the entire aegis Kind cluster
 ```

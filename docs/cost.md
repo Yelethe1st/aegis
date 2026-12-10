@@ -83,12 +83,16 @@ aegisctl mcp --namespace team-payments --repo ~/src/platform-config \
 The prices are flags because the assistant's identity cannot read OpenCost
 (ADR 0017). Keep them equal to OpenCost's prices.
 
+## For tenants
+
+Tenants read their own namespace's cost series through the tenant-scoped
+Prometheus API: see [your namespace's metrics](tenant-metrics.md). There
+is no tenant dashboard yet.
+
 ## What it does not show
 
 - **A bill.** These are list prices for requests and use. Storage, network
   egress, load balancers and the EKS control plane are not included.
-- **Cost to tenants.** A tenant view needs a label-enforcing proxy in front
-  of Prometheus. It is on the roadmap.
 - **AWS prices in the lab.** On EKS, OpenCost reads AWS's public on-demand
   prices from each node's provider ID, which needs no IAM. Spot prices and
   billed costs need IAM, and are not set up yet.

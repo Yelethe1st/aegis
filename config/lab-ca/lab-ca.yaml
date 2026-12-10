@@ -1,0 +1,31 @@
+# The Kind lab's certificate authority: a self-signed root, issued by
+# cert-manager, that signs the platform's serving certificates (the
+# Gateway's, ADR 0015, and the tenant Prometheus endpoint's, ADR 0020).
+# Lab only; a real cluster issues from a public or organisational CA instead.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: aegis-lab-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: aegis-lab-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: Aegis lab CA
+  secretName: aegis-lab-ca
+  duration: 2160h # 90 days
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: aegis-lab-selfsigned}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: aegis-lab-ca
+spec:
+  ca:
+    secretName: aegis-lab-ca

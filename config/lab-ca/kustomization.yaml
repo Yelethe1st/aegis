@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The Kind lab's CA, for clusters running cert-manager. make gateway-up and
+# make tenant-metrics-up apply it through scripts/cert-manager-up.sh.
+labels:
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - lab-ca.yaml

@@ -13,10 +13,10 @@ case "${1-}" in
   core)     stages="local-up test-lifecycle test-isolation secrets-up test-secrets gitops-up test-gitops" ;;
   delivery) stages="local-up monitoring-up test-observability delivery-up test-delivery gateway-up test-gateway" ;;
   scaling)  stages="local-up monitoring-up scaling-up test-scaling test-assistant" ;;
-  cost)     stages="local-up monitoring-up cost-up test-cost" ;;
+  cost)     stages="local-up monitoring-up cost-up test-cost scaling-up tenant-metrics-up test-tenant-metrics" ;;
   scanning) stages="local-up monitoring-up scanning-up test-scanning" ;;
   full)     stages="local-up test-lifecycle test-isolation monitoring-up test-observability delivery-up test-delivery
-                    scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning test-assistant
+                    scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning tenant-metrics-up test-tenant-metrics test-assistant
                     gitops-up test-gitops" ;;
   *) echo "usage: $0 core|delivery|scaling|cost|scanning|full" >&2; exit 2 ;;
 esac

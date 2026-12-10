@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Installs the Kind lab's Gateway stage (ADR 0015), each piece from its pinned,
-# checksummed release (deploy/gateway/release.env): cert-manager, Envoy
-# Gateway with the Gateway API CRDs it bundles, the platform Gateway and lab
-# CA (config/gateway), and, when Argo Rollouts is installed (make
-# delivery-up), its Gateway API traffic-router plugin. Then restarts the
+# checksummed release (deploy/gateway/release.env): cert-manager and the lab
+# CA (scripts/cert-manager-up.sh), Envoy Gateway with the Gateway API CRDs it
+# bundles, the platform Gateway (config/gateway), and, when Argo Rollouts is
+# installed (make delivery-up), its Gateway API traffic-router plugin. Then restarts the
 # Aegis controller so it starts publishing exposed applications. Lab only:
 # every call names the kind-aegis context.
 set -euo pipefail
@@ -34,16 +34,7 @@ wait_established() {
   done
 }
 
-echo '--- cert-manager'
-fetch "https://github.com/cert-manager/cert-manager/releases/download/$CERT_MANAGER_VERSION/cert-manager.yaml" "$CERT_MANAGER_SHA256" "$work/cert-manager.yaml"
-# shellcheck disable=SC2046 # one image reference per word
-./scripts/kind-preload.sh $(images_in "$work/cert-manager.yaml")
-k apply --server-side --field-manager=aegis-gateway-bootstrap -f "$work/cert-manager.yaml"
-k label namespace cert-manager pod-security.kubernetes.io/enforce=restricted --overwrite
-wait_established certificates.cert-manager.io clusterissuers.cert-manager.io
-for d in cert-manager cert-manager-cainjector cert-manager-webhook; do
-  k -n cert-manager rollout status "deployment/$d" --timeout=300s
-done
+./scripts/cert-manager-up.sh
 
 echo '--- Envoy Gateway'
 fetch "https://github.com/envoyproxy/gateway/releases/download/$ENVOY_GATEWAY_VERSION/install.yaml" "$ENVOY_GATEWAY_SHA256" "$work/envoy-gateway.yaml"
@@ -56,7 +47,7 @@ wait_established gatewayclasses.gateway.networking.k8s.io gateways.gateway.netwo
 k -n envoy-gateway-system wait --for=condition=complete job/eg-gateway-helm-certgen --timeout=300s
 k -n envoy-gateway-system rollout status deployment/envoy-gateway --timeout=300s
 
-echo '--- platform Gateway and lab CA'
+echo '--- platform Gateway'
 # cert-manager's webhook can refuse connections for a few seconds after its
 # rollout reports available, so retry.
 for attempt in $(seq 30); do
@@ -64,7 +55,6 @@ for attempt in $(seq 30); do
   [ "$attempt" -lt 30 ] || { echo "$out" >&2; exit 1; }
   sleep 2
 done
-k -n cert-manager wait --for=condition=Ready certificate/aegis-lab-ca --timeout=180s
 k -n aegis-gateway wait --for=condition=Ready certificate/aegis-gateway --timeout=180s
 k -n aegis-gateway wait --for=condition=Programmed gateway/aegis --timeout=300s
 

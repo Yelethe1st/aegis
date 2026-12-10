@@ -81,9 +81,13 @@ Without `--prometheus-url`, usage is one sample from metrics-server, and
 recommendations say their confidence is low. With it, they use the 95th
 percentile over a window (7 days by default) of cAdvisor metrics.
 
-The Prometheus URL must only return your tenant's metrics, for example
-through prom-label-proxy. A shared Prometheus would show the assistant
-every tenant's usage.
+The Prometheus URL must only return your tenant's metrics: use the
+platform's tenant-scoped API ([your namespace's metrics](tenant-metrics.md)).
+A shared Prometheus would show the assistant every tenant's usage. Over
+HTTPS, `aegisctl mcp` sends the kubeconfig's token, which that API checks
+against RBAC; over plain HTTP it sends no credentials.
+`--prometheus-ca-file` and `--prometheus-tls-server-name` verify the
+server.
 
 ## What to expect
 

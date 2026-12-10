@@ -1,0 +1,174 @@
+# The proxy's identity: it reviews callers' tokens and asks the API server
+# whether each caller may read the namespace it named. It reads nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus-tenancy}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: aegis-prometheus-tenancy}
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  - apiGroups: [authorization.k8s.io]
+    resources: [subjectaccessreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: aegis-prometheus-tenancy}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: aegis-prometheus-tenancy}
+subjects:
+  - {kind: ServiceAccount, name: prometheus-tenancy, namespace: monitoring}
+---
+# Every value of the namespace query parameter must pass its own check:
+# get on the namespaces/metrics subresource in that namespace, which each
+# tenant's developer and assistant Roles grant (config/tenants). A request
+# without the parameter is refused. Only GET maps to get, so POST queries,
+# which would be a create, are refused too.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-tenancy}
+data:
+  config.yaml: |
+    authorization:
+      rewrites:
+        byQueryParameter:
+          name: namespace
+      resourceAttributes:
+        apiVersion: v1
+        resource: namespaces
+        subresource: metrics
+        namespace: "{{ .Value }}"
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: prometheus-tenancy}
+spec:
+  secretName: prometheus-tenancy-tls
+  duration: 720h # 30 days
+  renewBefore: 240h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames:
+    - prometheus-tenancy.monitoring.svc
+    - prometheus-tenancy.monitoring.svc.cluster.local
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: aegis-lab-ca}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus-tenancy}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: prometheus-tenancy}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: prometheus-tenancy}
+    spec:
+      serviceAccountName: prometheus-tenancy
+      # kube-rbac-proxy needs a token for its reviews; prom-label-proxy
+      # mounts none.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: kube-rbac-proxy
+          image: quay.io/brancz/kube-rbac-proxy:v0.23.1@sha256:c280684dd23793fb2f287d1f4efc84b7800b3e01205d770b98694827bfe514cb
+          args:
+            - --secure-listen-address=0.0.0.0:8443
+            - --proxy-endpoints-port=8643
+            - --upstream=http://127.0.0.1:9091/
+            - --config-file=/etc/kube-rbac-proxy/config.yaml
+            - --tls-cert-file=/etc/tls/tls.crt
+            - --tls-private-key-file=/etc/tls/tls.key
+            - --tls-min-version=VersionTLS12
+            # Only the read endpoints prom-label-proxy enforces the label
+            # on; anything else is a 404 before authentication.
+            - --allow-paths=/api/v1/query,/api/v1/query_range,/api/v1/series,/api/v1/alerts
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: proxy-health, containerPort: 8643}
+          readinessProbe:
+            httpGet: {path: /healthz, port: proxy-health, scheme: HTTPS}
+          livenessProbe:
+            httpGet: {path: /healthz, port: proxy-health, scheme: HTTPS}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/kube-rbac-proxy, readOnly: true}
+            - {name: tls, mountPath: /etc/tls, readOnly: true}
+            - {name: token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+        - name: prom-label-proxy
+          image: quay.io/prometheuscommunity/prom-label-proxy:v0.16.2@sha256:9812cce38fa78c39250c9c59c78bbe75895ef9126952a098cd44adef2e21dbc5
+          args:
+            # Loopback only: nothing reaches it except through
+            # kube-rbac-proxy.
+            - -insecure-listen-address=127.0.0.1:9091
+            - -upstream=http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+            - -label=namespace
+            - -query-param=namespace
+            # Only the URL's value, the one kube-rbac-proxy authorized.
+            - -query-param-only
+            # A query naming another namespace fails instead of being
+            # rewritten silently.
+            - -error-on-replace
+            - -http-timeout=30s
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: config
+          configMap: {name: prometheus-tenancy}
+        - name: tls
+          secret: {secretName: prometheus-tenancy-tls}
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: {fieldPath: metadata.namespace}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus-tenancy}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: prometheus-tenancy}
+  ports:
+    - {name: https, port: 8443, targetPort: https}
+---
+# Only tenant namespaces reach the proxy. Prometheus itself stays
+# unreachable from them (config/tenants allows egress to this Pod only).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: prometheus-tenancy}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: prometheus-tenancy}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: platform.aegishq.dev/tenant, operator: Exists}
+      ports:
+        - {protocol: TCP, port: https}

@@ -2,8 +2,11 @@ package cli
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
@@ -44,11 +48,11 @@ type changeLimits struct {
 }
 
 type mcpOptions struct {
-	kubeconfig, context, repo, prometheusURL, maxCPU, maxMemory string
-	namespaces                                                  []string
-	maxReplicas                                                 int32
-	cpuPrice, memoryPrice                                       float64
-	timeout                                                     time.Duration
+	kubeconfig, context, repo, prometheusURL, prometheusCA, prometheusServerName, maxCPU, maxMemory string
+	namespaces                                                                                      []string
+	maxReplicas                                                                                     int32
+	cpuPrice, memoryPrice                                                                           float64
+	timeout                                                                                         time.Duration
 }
 
 func newMCPCommand() *cobra.Command {
@@ -77,7 +81,9 @@ func newMCPCommand() *cobra.Command {
 	f := cmd.Flags()
 	f.StringSliceVar(&o.namespaces, "namespace", nil, "tenant namespace the tools may read (required; repeatable)")
 	f.StringVar(&o.repo, "repo", "", "Git checkout holding PlatformApplication files; enables the change tools")
-	f.StringVar(&o.prometheusURL, "prometheus-url", "", "tenant-scoped Prometheus API for usage history; without it, usage is a metrics-server snapshot")
+	f.StringVar(&o.prometheusURL, "prometheus-url", "", "tenant-scoped Prometheus API for usage history; over HTTPS it is sent the kubeconfig's token. Without it, usage is a metrics-server snapshot")
+	f.StringVar(&o.prometheusCA, "prometheus-ca-file", "", "PEM certificate authorities that sign the --prometheus-url server's certificate; defaults to the system's")
+	f.StringVar(&o.prometheusServerName, "prometheus-tls-server-name", "", "name to verify the --prometheus-url server's certificate against, if not the URL's host (for example through a port-forward)")
 	f.Int32Var(&o.maxReplicas, "max-replicas", 10, "highest replica or maxReplicas count a change may set")
 	f.StringVar(&o.maxCPU, "max-cpu", "2", "highest CPU request or limit a change may set")
 	f.StringVar(&o.maxMemory, "max-memory", "2Gi", "highest memory request or limit a change may set")
@@ -87,6 +93,7 @@ func newMCPCommand() *cobra.Command {
 	f.StringVar(&o.context, "context", "", "kubeconfig context")
 	f.DurationVar(&o.timeout, "timeout", 20*time.Second, "timeout for each tool's API requests")
 	_ = cmd.MarkFlagFilename("kubeconfig")
+	_ = cmd.MarkFlagFilename("prometheus-ca-file")
 	_ = cmd.MarkFlagDirname("repo")
 	return cmd
 }
@@ -133,15 +140,6 @@ func (o *mcpOptions) server() (*mcp.Server, error) {
 			return nil, fmt.Errorf("--repo %q is not a directory", o.repo)
 		}
 	}
-	var history historyReader
-	if o.prometheusURL != "" {
-		u, err := url.Parse(o.prometheusURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, fmt.Errorf("invalid --prometheus-url %q", o.prometheusURL)
-		}
-		history = &prometheusHistory{base: u, timeout: o.timeout}
-	}
-
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	rules.ExplicitPath = o.kubeconfig
 	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{CurrentContext: o.context}).ClientConfig()
@@ -150,6 +148,20 @@ func (o *mcpOptions) server() (*mcp.Server, error) {
 	}
 	config.Timeout = o.timeout
 	config.Wrap(readOnly)
+	var history historyReader
+	if o.prometheusURL != "" {
+		u, err := url.Parse(o.prometheusURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("invalid --prometheus-url %q", o.prometheusURL)
+		}
+		client, err := prometheusClient(u, o.prometheusCA, o.prometheusServerName, config, o.timeout)
+		if err != nil {
+			return nil, err
+		}
+		history = &prometheusHistory{base: u, timeout: o.timeout, client: client}
+	} else if o.prometheusCA != "" || o.prometheusServerName != "" {
+		return nil, errors.New("--prometheus-ca-file and --prometheus-tls-server-name need --prometheus-url")
+	}
 	cs, err := kubernetes.NewForConfig(config)
 	if err != nil {
 		return nil, err
@@ -217,4 +229,39 @@ func (t *tools) server() *mcp.Server {
 			Annotations: &mcp.ToolAnnotations{Title: "Write a previewed change", DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)}}, t.writeChange)
 	}
 	return s
+}
+
+// prometheusClient returns the HTTP client for --prometheus-url. Over HTTPS
+// it sends the kubeconfig's credentials (a token, such as the tenant
+// assistant's), for an endpoint that authorizes them against RBAC, such as
+// the platform's kube-rbac-proxy (ADR 0020). Over plain HTTP it sends none,
+// so a token never crosses the network in the clear. Like the Kubernetes
+// clients, it refuses anything but reads.
+func prometheusClient(u *url.URL, caFile, serverName string, config *rest.Config, timeout time.Duration) (*http.Client, error) {
+	if u.Scheme != "https" {
+		if caFile != "" || serverName != "" {
+			return nil, errors.New("--prometheus-ca-file and --prometheus-tls-server-name need an https --prometheus-url")
+		}
+		return &http.Client{Timeout: timeout, Transport: readOnly(http.DefaultTransport)}, nil
+	}
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName}
+	if caFile != "" {
+		pem, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("read --prometheus-ca-file: %w", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("--prometheus-ca-file %q holds no PEM certificate", caFile)
+		}
+		tlsConfig.RootCAs = pool
+	}
+	base := &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: tlsConfig}
+	// The kubeconfig's bearer token, token file or exec plugin, plus the
+	// read-only wrapper already on config. Client certificates are not sent.
+	rt, err := rest.HTTPWrappersForConfig(config, base)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Timeout: timeout, Transport: rt}, nil
 }

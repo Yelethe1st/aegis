@@ -85,9 +85,8 @@ install and adds GPU cost.
   from the node's provider ID, which needs no IAM. Spot prices and billed
   costs (CUR) need IAM and are not part of this stage.
 - **No tenant-facing cost view.** OpenCost cannot scope its API to a
-  namespace. A tenant view needs the same label-enforcing proxy (for
-  example prom-label-proxy) in front of Prometheus that ADR 0017 needs for
-  usage history. It is on the roadmap.
+  namespace. Since ADR 0020, tenants read their own cost series through the
+  tenant-scoped Prometheus API; there is still no tenant dashboard.
 - **The kubelet scrape skips TLS verification.** This is the
   kube-prometheus-stack chart's default for the kubelet ServiceMonitor,
   because kubelets serve self-signed certificates in Kind (ADR 0014).

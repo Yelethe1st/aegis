@@ -54,7 +54,7 @@ repo as technical debt to fix, not choices to keep.
 | Controller / reconciler | Kubebuilder Book (reconcile loop, "Using Finalizers"); controller-runtime GoDoc (`SetControllerReference`, `CreateOrUpdate`, `Owns()`, predicates, manager `LeaderElection` options); Operator SDK "Best Practices"; API Conventions for `metav1.Condition`, `observedGeneration`, reason naming |
 | Controller testing | Three layers, all required: (1) unit tests for pure logic (the fake client is allowed only here); (2) envtest integration tests with the generated CRDs for defaulting, validation, status subresource, finalizers and owner references; (3) Kind-based e2e tests with Ginkgo/Gomega for GC, networking, tenant isolation and the GitOps flow. envtest has no garbage collector, so GC assertions belong in e2e. |
 | Workload hardening | Kubernetes docs: Pod Security Standards ("restricted" profile), Pod Security Admission, Configure a Security Context |
-| Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart) |
+| Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart); kube-rbac-proxy and prom-label-proxy READMEs (query-parameter rewrites, `-query-param-only`); ADR 0020 |
 | AI assistant (`aegisctl mcp`) | Model Context Protocol specification (tools, annotations, stdio transport); official MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`); Kubernetes docs: RBAC, TokenRequest (`kubectl create token`), Resource Metrics API; ADR 0017 |
 | aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
 | GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options. One cluster per environment, promotion by reviewed commit (ADR 0010) |
@@ -111,15 +111,16 @@ without traffic routing are recorded in
 plain HTTP, the Vault image set over its chart's default, and the placeholder
 account and region in `config/secrets/eks` are recorded in
 [ADR 0016](docs/adr/0016-secrets-and-workload-identity.md). No admission cap on
-assistant-proposed changes, the untested-in-Kind Prometheus history source and
-the MCP SDK pinned below its latest release are recorded in
-[ADR 0017](docs/adr/0017-ai-assistant-access.md). The lab's OpenCost prices,
-the absence of a tenant-facing cost view, the kubelet scrape's chart-default
+assistant-proposed changes and the MCP SDK pinned below its latest release are
+recorded in [ADR 0017](docs/adr/0017-ai-assistant-access.md). The lab's
+OpenCost prices, the absence of a tenant cost dashboard, the kubelet scrape's chart-default
 TLS settings and the per-node pull of digest-pinned images are recorded in
 [ADR 0018](docs/adr/0018-cost-attribution.md). The lab's scan of tenant
 namespaces only, the skipped `aegis.local/` images, the Trivy server's
 `emptyDir` database and the unsigned, ungated secret fixture are recorded in
-[ADR 0019](docs/adr/0019-workload-scanning.md).
+[ADR 0019](docs/adr/0019-workload-scanning.md). The tenant Prometheus API's
+acceptance of tokens without a dedicated audience and its single lab replica
+are recorded in [ADR 0020](docs/adr/0020-tenant-metrics.md).
 
 ## Commands
 
@@ -139,6 +140,7 @@ make gateway-up && make test-gateway             # Envoy Gateway, lab CA, HTTPS 
 make secrets-up && make test-secrets             # External Secrets Operator, lab Vault, mounts, rotation
 make cost-up && make test-cost                   # OpenCost, cost per tenant and application (after monitoring-up)
 make scanning-up && make test-scanning           # Trivy Operator, reports per tenant, planted secret never shown (after monitoring-up)
+make tenant-metrics-up && make test-tenant-metrics   # tenant-scoped Prometheus API (after monitoring-up, cost-up, scaling-up)
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies

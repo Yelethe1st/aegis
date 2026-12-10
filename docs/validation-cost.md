@@ -77,4 +77,4 @@ whole Docker VM's 11 vCPUs.
 - AWS prices on EKS, spot prices and billed costs (CUR).
 - Cost over days: the lab Prometheus keeps one day, and this lab ran for
   less than an hour.
-- A tenant-facing cost view, which is not built (ADR 0018).
+- A tenant-facing cost view, which was not built in this stage (ADR 0018); ADR 0020 later added tenants' API access to their cost series.

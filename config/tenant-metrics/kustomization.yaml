@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# A tenant-scoped Prometheus API (ADR 0020): kube-rbac-proxy checks that the
+# caller's token may get namespaces/metrics in the namespace a request names,
+# and prom-label-proxy then forces that namespace into every query. For
+# clusters running the platform Prometheus (config/prometheus) and
+# cert-manager. The Kind lab applies it in make tenant-metrics-up, after the
+# lab CA (config/lab-ca); another cluster replaces the Certificate's issuer.
+namespace: monitoring
+labels:
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - proxy.yaml

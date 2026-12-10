@@ -84,9 +84,10 @@ func (m *metricsAPIUsage) current(ctx context.Context, ns, app string) ([]podUsa
 }
 
 // prometheusHistory queries a Prometheus HTTP API with cAdvisor metrics.
-// It must be a tenant-scoped endpoint (for example prom-label-proxy): a
-// shared Prometheus would show the assistant every tenant's usage. Only
-// GET requests are made.
+// It must be a tenant-scoped endpoint, such as the platform's
+// kube-rbac-proxy and prom-label-proxy (ADR 0020): a shared Prometheus would
+// show the assistant every tenant's usage. Only GET requests are made, each
+// naming its namespace in the namespace parameter that endpoint authorizes.
 type prometheusHistory struct {
 	base    *url.URL
 	timeout time.Duration
@@ -99,20 +100,21 @@ func (p *prometheusHistory) history(ctx context.Context, ns, app, window string)
 	// Pods of a Deployment or Rollout are named <app>-<template hash>-<suffix>,
 	// with no dashes in either part, so another application's Pods never match.
 	sel := fmt.Sprintf(`namespace=%q,pod=~%q,container="app"`, ns, app+"-[a-z0-9]+-[a-z0-9]+")
-	cpu, err := p.scalar(ctx, fmt.Sprintf(`quantile_over_time(0.95, sum(rate(container_cpu_usage_seconds_total{%s}[5m]))[%s:1m])`, sel, window))
+	cpu, err := p.scalar(ctx, ns, fmt.Sprintf(`quantile_over_time(0.95, sum(rate(container_cpu_usage_seconds_total{%s}[5m]))[%s:1m])`, sel, window))
 	if err != nil {
 		return nil, err
 	}
-	mem, err := p.scalar(ctx, fmt.Sprintf(`max(quantile_over_time(0.95, container_memory_working_set_bytes{%s}[%s]))`, sel, window))
+	mem, err := p.scalar(ctx, ns, fmt.Sprintf(`max(quantile_over_time(0.95, container_memory_working_set_bytes{%s}[%s]))`, sel, window))
 	if err != nil {
 		return nil, err
 	}
 	return &usageHistory{Window: window, TotalCPUMilli: int64(math.Ceil(cpu * 1000)), PodMemoryBytes: int64(math.Ceil(mem))}, nil
 }
 
-func (p *prometheusHistory) scalar(ctx context.Context, query string) (float64, error) {
+func (p *prometheusHistory) scalar(ctx context.Context, ns, query string) (float64, error) {
 	u := p.base.JoinPath("api/v1/query")
-	u.RawQuery = url.Values{"query": {query}}.Encode()
+	// Prometheus itself ignores the namespace parameter.
+	u.RawQuery = url.Values{"query": {query}, "namespace": {ns}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return 0, err
@@ -134,6 +136,12 @@ func (p *prometheusHistory) scalar(ctx context.Context, query string) (float64, 
 				Value [2]any `json:"value"`
 			} `json:"result"`
 		} `json:"data"`
+	}
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		return 0, errors.New("Prometheus refused the credentials (HTTP 401): it needs a token, such as the assistant's, over HTTPS")
+	case http.StatusForbidden:
+		return 0, fmt.Errorf("Prometheus refused access to namespace %s (HTTP 403)", ns)
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1<<20)).Decode(&body); err != nil {
 		return 0, fmt.Errorf("decode Prometheus response (HTTP %d): %w", resp.StatusCode, err)
