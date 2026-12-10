@@ -18,10 +18,14 @@ generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
 		output:crd:artifacts:config=config/crd output:rbac:artifacts:config=config/rbac
 
-fmt:
-	gofmt -w api cmd internal test hack
+GOFMT_DIRS = api cmd internal config test hack examples
 
+fmt:
+	gofmt -w $(GOFMT_DIRS)
+
+# The same format check as CI's verify job, so make test fails on it first.
 vet:
+	@test -z "$$(gofmt -l $(GOFMT_DIRS))" || { gofmt -l $(GOFMT_DIRS); echo 'run make fmt' >&2; exit 1; }
 	go vet ./...
 	go vet -tags=e2e ./test/...
 

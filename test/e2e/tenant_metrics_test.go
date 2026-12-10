@@ -246,7 +246,7 @@ var _ = Describe("Tenant-scoped Prometheus API", Ordered, Label("tenant-metrics"
 		const q = "namespace_application:aegis_cost_dollars_per_hour:sum"
 		for i, ns := range Tenants {
 			identity := ns + "/developer"
-			Eventually(namespaces(identity, ns, q)).WithTimeout(3 * time.Minute).WithPolling(15 * time.Second).
+			Eventually(namespaces(identity, ns, q)).WithTimeout(3*time.Minute).WithPolling(15*time.Second).
 				Should(And(Not(BeEmpty()), HaveEach(ns)), identity)
 			status, _ := get("/api/v1/query", identity, url.Values{"query": {q}, "namespace": {Tenants[1-i]}})
 			Expect(status).To(Equal(http.StatusForbidden))
