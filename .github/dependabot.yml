@@ -20,6 +20,12 @@ updates:
       # in the Makefile.
       kubernetes:
         patterns: ["k8s.io/*", "sigs.k8s.io/*"]
+    ignore:
+      # The Go types must match the Gateway API CRDs that Envoy Gateway
+      # bundles and envtest loads (deploy/gateway/release.env, ADR 0015).
+      # A new minor is bumped by hand, together with Envoy Gateway.
+      - dependency-name: sigs.k8s.io/gateway-api
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: docker
     directories: [/, /examples/hello, /examples/probe, /examples/git-server, /examples/secret-fixture]
     schedule: {interval: weekly}
