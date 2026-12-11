@@ -1,0 +1,110 @@
+# Alerts for applications' databases (ADR 0021), on the series
+# config/data/monitoring/monitor.yaml scrapes. The archiving and replication
+# rules follow CloudNativePG's sample PrometheusRule
+# (docs/src/samples/monitoring); the backup rules read the Barman Cloud
+# plugin's metrics, which replace CloudNativePG's deprecated in-core backup
+# timestamps. Unit-tested with promtool (tests/, make test-alerts); runbooks
+# in docs/runbooks/database-alerts.md. The `for` durations are the
+# production values.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aegis-databases
+spec:
+  groups:
+    - name: aegis-databases
+      rules:
+        - alert: AegisDatabaseInstanceDown
+          # The exporter unreachable, or reachable but PostgreSQL down.
+          expr: |
+            max by (namespace, application, pod) (up{job="aegis-system/aegis-databases"}) == 0
+              or
+            max by (namespace, application, pod) (cnpg_collector_up) == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: database instance {{ $labels.pod }} has been down for 5 minutes.'
+            description: PostgreSQL or its exporter is not answering. With one instance, the application cannot reach its database.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabaseinstancedown
+        - alert: AegisDatabaseWALArchivingFailing
+          # On the primary (replicas do not archive), either the last archive
+          # attempt failed after the last success (CloudNativePG's sample
+          # rule), or segments are waiting and none has been archived for 5
+          # minutes. The second catches a store that does not answer: the
+          # archive command then hangs instead of failing, and PostgreSQL
+          # records no failure (measured in the Kind lab, ADR 0021).
+          expr: |
+            (
+                max by (namespace, application, pod) (cnpg_pg_stat_archiver_last_failed_time - cnpg_pg_stat_archiver_last_archived_time) > 1
+              or
+                (
+                    max by (namespace, application, pod) (cnpg_collector_pg_wal_archive_status{value="ready"}) > 0
+                  and on (namespace, application, pod)
+                    max by (namespace, application, pod) (cnpg_pg_stat_archiver_seconds_since_last_archival) > 300
+                )
+            )
+              and on (namespace, pod)
+            cnpg_pg_replication_in_recovery == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: write-ahead log archiving has been failing or stuck for 5 minutes.'
+            description: Nothing written since the last archived segment can be restored, and the WAL piles up on the database's volume.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasewalarchivingfailing
+        - alert: AegisDatabaseBackupFailed
+          # The plugin reports 0 for a time it has not seen.
+          expr: |
+            max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp)
+              >
+            max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: the latest base backup failed.'
+            description: No base backup has succeeded since. Restores replay the WAL from the backup before it, which takes longer.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackupfailed
+        - alert: AegisDatabaseBackupTooOld
+          # Base backups run daily (--database-backup-schedule); 26 hours
+          # leaves room for one slow run. Also fires when a database has had
+          # no backup at all for an hour, although one is taken at creation.
+          expr: time() - max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 26 * 3600
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: no base backup has succeeded for over 26 hours.'
+            description: 'The latest is {{ $value | humanizeDuration }} old.'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackuptooold
+        - alert: AegisDatabaseReplicationLagging
+          expr: max by (namespace, application, pod) (cnpg_pg_replication_lag) > 300
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: replica {{ $labels.pod }} is more than 5 minutes behind the primary.'
+            description: 'It is {{ $value | humanizeDuration }} behind. A failover to it now would lose those writes.'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasereplicationlagging
+        - alert: AegisDatabaseReplicaNotStreaming
+          expr: |
+            max by (namespace, application, pod) (cnpg_pg_replication_in_recovery)
+              >
+            max by (namespace, application, pod) (cnpg_pg_replication_is_wal_receiver_up)
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: replica {{ $labels.pod }} is not streaming from the primary.'
+            description: The replica is falling behind and cannot take over without losing writes.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasereplicanotstreaming
+        - alert: AegisDatabaseVolumeFillingUp
+          # The kubelet's volume statistics, for the volumes of database
+          # instances (CloudNativePG names each after its instance Pod). Needs
+          # the kubelet's /metrics scraped and a volume type that reports
+          # usage; the Kind lab has neither (ADR 0021).
+          expr: |
+            (kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes < 0.10)
+              + on (namespace, persistentvolumeclaim) group_left (application)
+            (0 * label_replace(max by (namespace, application, pod) (cnpg_collector_up), "persistentvolumeclaim", "$1", "pod", "(.+)"))
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: database volume {{ $labels.persistentvolumeclaim }} has less than 10% free.'
+            description: '{{ $value | humanizePercentage }} free. PostgreSQL stops accepting writes when it is full.'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasevolumefillingup

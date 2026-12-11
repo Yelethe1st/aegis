@@ -83,6 +83,18 @@ func mutateCluster(c *cnpgv1.Cluster, app *platform.PlatformApplication, cfg Dat
 	}
 	c.Labels[platform.ApplicationLabel] = app.Name
 	s := &c.Spec
+	// CloudNativePG copies these labels to the instance Pods and their
+	// volumes, and patches them onto running Pods without a restart. The
+	// platform's database PodMonitor selects on the label and turns it into
+	// each series' application (config/data/monitoring). Not
+	// ApplicationLabel: the application's Service selects on that.
+	if s.InheritedMetadata == nil {
+		s.InheritedMetadata = &cnpgv1.EmbeddedObjectMetadata{}
+	}
+	if s.InheritedMetadata.Labels == nil {
+		s.InheritedMetadata.Labels = map[string]string{}
+	}
+	s.InheritedMetadata.Labels[platform.DatabaseLabel] = app.Name
 	s.Instances = int(d.Instances)
 	s.ImageName = cfg.Image
 	s.StorageConfiguration.Size = d.Storage

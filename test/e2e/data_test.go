@@ -357,6 +357,81 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 		report("team-orders' key", "lists and writes its own bucket; listing and writing team-payments' are denied")
 	})
 
+	It("scrapes the database's metrics, and alerts while WAL archiving fails", func() {
+		series := fmt.Sprintf(`{namespace=%q, application=%q}`, ns, app)
+		By("scraping the instance through the platform's PodMonitor, labelled with its tenant and application")
+		Eventually(values("cnpg_collector_up" + series)).WithTimeout(3 * time.Minute).WithPolling(10 * time.Second).Should(Equal([]string{"1"}))
+		Eventually(values("cnpg_pg_stat_archiver_archived_count" + series + " > 0")).WithTimeout(2 * time.Minute).WithPolling(10 * time.Second).Should(HaveLen(1))
+		// The plugin's view of the completed base backup (previous spec).
+		Eventually(values("barman_cloud_cloudnative_pg_io_last_available_backup_timestamp" + series + " > 0")).
+			WithTimeout(3 * time.Minute).WithPolling(10 * time.Second).Should(HaveLen(1))
+		namespaces, err := values(fmt.Sprintf(`count by (namespace) (cnpg_collector_up{application=%q})`, app))()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(namespaces).To(HaveLen(1), "the series carry the Pod's own namespace, which the tenant metrics API filters on")
+		// AegisDatabaseBackupTooOld is pending from creation until the
+		// plugin reports the first backup; it clears at the next evaluation.
+		Eventually(func(g Gomega) {
+			states, err := alertStates()
+			g.Expect(err).NotTo(HaveOccurred())
+			for key := range states {
+				g.Expect(key).NotTo(HavePrefix("AegisDatabase"), "a database alert is active in a healthy lab")
+			}
+		}).WithTimeout(2 * time.Minute).WithPolling(10 * time.Second).Should(Succeed())
+
+		By("letting the tenant's own Pods reach the exporter, and no other tenant's")
+		ip := kubectl("-n", ns, "get", "pod", app+"-db-1", "-o", "jsonpath={.status.podIP}")
+		Expect(ip).NotTo(BeEmpty())
+		res := probe(ns, "tcp", ip+":9187")
+		Expect(res.Err()).NotTo(HaveOccurred(), "the tenant's own Pod could not reach the exporter: %s", res.Stderr)
+		res = probe(other, "deny", "http://"+ip+":9187/metrics")
+		Expect(res.Err()).NotTo(HaveOccurred(), "team-orders reached team-payments' database exporter: %s", res.Stderr)
+
+		By("stopping the backup store while notes are written")
+		base := portForward(app)
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer GinkgoRecover()
+			defer close(done)
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				case <-time.After(2 * time.Second):
+				}
+				_, _ = post(base, fmt.Sprintf("archive-%04d", i))
+			}
+		}()
+		DeferCleanup(func() {
+			kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=1")
+			kubectl("-n", "aegis-backups", "rollout", "status", "deployment/rustfs", "--timeout=180s")
+		})
+		kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=0")
+		start := time.Now()
+		alert := "AegisDatabaseWALArchivingFailing " + ns + "/" + app
+		// The archive command hangs on a store that does not answer, and
+		// PostgreSQL records no failure for about 25 minutes (measured), so
+		// the rule's second half applies: a segment waiting (one is due at
+		// least every 60s while anything is written) and nothing archived
+		// for 5 minutes, seen after a scrape (30s), the exporter's cache
+		// (30s) and a rule evaluation (30s).
+		Eventually(alertStates).WithTimeout(9 * time.Minute).WithPolling(10 * time.Second).Should(HaveKeyWithValue(alert, "pending"))
+		pending := time.Since(start)
+		Eventually(alertStates).WithTimeout(7 * time.Minute).WithPolling(10 * time.Second).Should(HaveKeyWithValue(alert, "firing"))
+		firing := time.Since(start)
+
+		By("starting the store again, and seeing the alert resolve once a segment is archived")
+		kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=1")
+		kubectl("-n", "aegis-backups", "rollout", "status", "deployment/rustfs", "--timeout=180s")
+		restored := time.Now()
+		Eventually(alertStates).WithTimeout(6 * time.Minute).WithPolling(10 * time.Second).ShouldNot(HaveKey(alert))
+		resolved := time.Since(restored)
+		close(stop)
+		<-done
+		report("WAL archiving alert", fmt.Sprintf("pending after %s, firing after %s (for: 5m), resolved %s after the store was back",
+			pending.Round(time.Second), firing.Round(time.Second), resolved.Round(time.Second)))
+	})
+
 	It("restores to a point in time and to the end of the archive, measuring recovery", func() {
 		base := portForward(app)
 		By("writing a first set of notes, and letting PostgreSQL archive them")

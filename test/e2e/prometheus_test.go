@@ -75,7 +75,8 @@ func values(q string) func() ([]string, error) {
 }
 
 // alertStates maps "alertname namespace/name" to each active alert's state
-// (pending or firing).
+// (pending or firing). Database alerts name the application in their
+// application label instead of name.
 func alertStates() (map[string]string, error) {
 	data, err := promGet("/api/v1/alerts", nil)
 	if err != nil {
@@ -94,7 +95,11 @@ func alertStates() (map[string]string, error) {
 	for _, a := range res.Alerts {
 		key := a.Labels["alertname"]
 		if a.Labels["namespace"] != "" {
-			key += " " + a.Labels["namespace"] + "/" + a.Labels["name"]
+			name := a.Labels["name"]
+			if name == "" {
+				name = a.Labels["application"]
+			}
+			key += " " + a.Labels["namespace"] + "/" + name
 		}
 		states[key] = a.State
 	}

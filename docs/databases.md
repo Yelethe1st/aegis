@@ -87,6 +87,29 @@ kubectl -n team-orders get backups
 The name ends with the start of the application's UID, so an application
 deleted and created again under the same name writes to a new archive.
 
+## Metrics and alerts
+
+The platform Prometheus scrapes every database instance's exporter, which
+CloudNativePG runs on port 9187. Each series carries the tenant's
+`namespace` and the `application`. A tenant reads its own databases' series
+through the tenant metrics API ([tenant-metrics.md](tenant-metrics.md)),
+for example:
+
+| Series | Meaning |
+| --- | --- |
+| `cnpg_collector_up` | 1 while PostgreSQL answers |
+| `cnpg_pg_stat_archiver_archived_count`, `..._failed_count` | WAL segments archived, and failed attempts |
+| `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp` | When the latest base backup completed |
+| `cnpg_pg_database_size_bytes` | Size of each database |
+| `cnpg_backends_total` | Connections, by state |
+| `cnpg_pg_replication_lag` | Seconds a replica is behind (with replicas) |
+
+The platform alerts when an instance is down, WAL archiving fails, a base
+backup fails or is more than 26 hours old, a replica lags or stops
+streaming, or a volume has less than 10% free. Each alert names the
+application; what to do is in the
+[database runbook](runbooks/database-alerts.md).
+
 ## Restoring
 
 Restoring is a Git change: declare a new application, or delete and
@@ -115,5 +138,6 @@ The lab measures restore time and data loss in
 ## Limits
 
 One database per application, PostgreSQL only. No connection pooler,
-credential rotation or major-version upgrade yet, and no database metrics.
+credential rotation or major-version upgrade yet, and no database
+dashboard.
 See ADR 0021's limitations.

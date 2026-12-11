@@ -145,7 +145,7 @@ make secrets-up && make test-secrets             # External Secrets Operator, la
 make cost-up && make test-cost                   # OpenCost, cost per tenant and application (after monitoring-up)
 make scanning-up && make test-scanning           # Trivy Operator, reports per tenant, planted secret never shown (after monitoring-up)
 make tenant-metrics-up && make test-tenant-metrics   # tenant-scoped Prometheus API (after monitoring-up, cost-up, scaling-up)
-make data-up && make test-data                       # CloudNativePG databases, per-tenant backups, measured restore
+make data-up && make test-data                       # CloudNativePG databases, per-tenant backups, measured restore, database alerts (after monitoring-up)
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies

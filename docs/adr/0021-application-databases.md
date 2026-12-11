@@ -121,6 +121,37 @@ types as a separate Go module (`github.com/cloudnative-pg/api`).
    egress to the API server depends on the cluster's addresses, so
    `make data-up` generates that NetworkPolicy from the `kubernetes`
    Service's endpoints instead of keeping it in Git.
+10. **Metrics and alerts.** One platform-owned PodMonitor in `aegis-system`
+    (`config/data/monitoring`) scrapes CNPG's exporter on port 9187 of every
+    database instance, in any namespace. CNPG deprecates its own
+    Cluster-managed PodMonitor (`spec.monitoring.enablePodMonitor`) and
+    recommends creating one yourself; a single one keeps the platform
+    Prometheus reading only monitors in `aegis-system`, as for the canary
+    analysis (ADR 0013). Aegis labels the instances
+    `platform.aegishq.dev/database=<application>` through the Cluster's
+    `inheritedMetadata`, which CNPG patches onto running Pods without a
+    restart. It is a separate key from `platform.aegishq.dev/application`,
+    which the application's Service and Deployment select on, so the
+    database never joins the application's endpoints. The monitor selects
+    on that label, turns it into each series' `application`, and
+    keeps only CNPG's and the Barman Cloud plugin's series. The target's own
+    namespace always wins, so the tenant-scoped Prometheus API (ADR 0020)
+    gives each tenant its own databases' series with no change. The tenant's
+    `database` NetworkPolicy admits the platform Prometheus to port 9187
+    only.
+    Seven alerts, with runbooks in `docs/runbooks/database-alerts.md` and
+    promtool tests: an instance down, WAL archiving failing, a failed or
+    too old base backup, replication lagging or not streaming (CNPG's sample
+    rules, with its thresholds), and a volume under 10% free. CNPG's sample
+    archiving rule waits for PostgreSQL to record a failed attempt; with the
+    lab's store stopped, the archive command hung instead and the first
+    failure was recorded 26 minutes later. Aegis's rule also fires when
+    segments are waiting and none has been archived for 5 minutes. The backup
+    alerts read the plugin's `barman_cloud_cloudnative_pg_io_*` timestamps:
+    CNPG's in-core `cnpg_collector_*` backup timestamps are deprecated and
+    stay zero with plugin backups. CNPG's samples for long transactions,
+    deadlocks and transaction-ID age are left out until a tenant needs
+    them.
 
 ## Deviations
 
@@ -140,6 +171,16 @@ types as a separate Go module (`github.com/cloudnative-pg/api`).
   Secret in its namespace, which tenants cannot read. On EKS the plugin
   documents IAM roles for service accounts; whether it also supports EKS Pod
   Identity (ADR 0016) must be checked before the EKS step.
+- **The database metrics are scraped over plain HTTP.** CNPG can serve them
+  over TLS with the database's own server certificate
+  (`spec.monitoring.tls.enabled`), but that certificate is issued by a CA
+  per database and names its Services, not its Pods. One platform
+  PodMonitor cannot verify a CA per database, and a PodMonitor per database
+  would have to sit in the tenant's namespace, next to its CA Secret, where
+  the platform Prometheus does not read monitors. Encrypting without
+  verifying adds little over the NetworkPolicy that admits only the
+  platform Prometheus. The series carry no credentials. Revisit if
+  Prometheus moves to scraping through a service mesh with mTLS.
 
 ## Accepted limitations
 
@@ -148,7 +189,14 @@ types as a separate Go module (`github.com/cloudnative-pg/api`).
   rotation, no major-version upgrades.
 - Kind's `standard` StorageClass cannot expand volumes or take snapshots, so
   the lab tests growing `storage` only up to the API.
-- No database metrics or alerts yet (CNPG exports them on port 9187).
+- The volume alert needs the kubelet's volume statistics. The Kind lab does
+  not scrape the kubelet's own metrics, and its `local-path` volumes are
+  host paths, which report no usage, so the alert is tested with promtool
+  only. EBS volumes on EKS report usage, once the kubelet is scraped there.
+- The backup-age alert assumes the default daily schedule; a cluster that
+  changes `--database-backup-schedule` changes the alert's 26 hours with it.
+- No database dashboard yet: the series are in the platform Prometheus and,
+  for each tenant, its metrics API.
 - CNPG's Cluster status has no `observedGeneration`, so for a moment after
   a change, such as more instances, the application can still report the
   previous state as ready. Aegis also requires CNPG's healthy phase, which
@@ -166,7 +214,10 @@ types as a separate Go module (`github.com/cloudnative-pg/api`).
   - that the other tenant's Pods cannot connect, and its store credentials
     cannot read this tenant's backups;
   - a backup, deletion of the application, and a restore that returns the
-    same rows, with the recovery time and data loss measured.
+    same rows, with the recovery time and data loss measured;
+  - the database scraped with its tenant and application, the exporter
+    closed to the other tenant, and the WAL archiving alert firing while
+    the backup store is down and resolving after, with both times measured.
 - `make test-isolation` covers the storage quota across both tenants.
 - Onboarding a tenant adds the quota, the network policy, the `ObjectStore`
   and its bucket, as the two samples have.

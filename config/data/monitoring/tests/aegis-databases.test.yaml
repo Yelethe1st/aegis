@@ -1,0 +1,210 @@
+# promtool unit tests for config/data/monitoring/rules.yaml (make
+# test-alerts). The Makefile extracts the PrometheusRule's groups to
+# database-rules.yaml next to this file.
+rule_files: [database-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: an instance is down when its exporter or PostgreSQL stops answering for 5 minutes
+    interval: 1m
+    input_series:
+      # team-payments: the exporter stops answering at minute 6.
+      - series: 'up{job="aegis-system/aegis-databases", namespace="team-payments", application="notes", pod="notes-db-1", instance="10.0.0.5:9187"}'
+        values: '1x5 0x15'
+      - series: 'cnpg_collector_up{job="aegis-system/aegis-databases", namespace="team-payments", application="notes", pod="notes-db-1", instance="10.0.0.5:9187"}'
+        values: '1x5 _x15'
+      # team-orders: the exporter answers, PostgreSQL is down from minute 6.
+      - series: 'up{job="aegis-system/aegis-databases", namespace="team-orders", application="orders", pod="orders-db-1", instance="10.0.0.6:9187"}'
+        values: '1x20'
+      - series: 'cnpg_collector_up{job="aegis-system/aegis-databases", namespace="team-orders", application="orders", pod="orders-db-1", instance="10.0.0.6:9187"}'
+        values: '1x5 0x15'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: AegisDatabaseInstanceDown, exp_alerts: []}
+      - {eval_time: 10m, alertname: AegisDatabaseInstanceDown, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisDatabaseInstanceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: team-payments, application: notes, pod: notes-db-1}
+            exp_annotations:
+              summary: 'team-payments/notes: database instance notes-db-1 has been down for 5 minutes.'
+              description: PostgreSQL or its exporter is not answering. With one instance, the application cannot reach its database.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabaseinstancedown
+          - exp_labels: {severity: critical, namespace: team-orders, application: orders, pod: orders-db-1}
+            exp_annotations:
+              summary: 'team-orders/orders: database instance orders-db-1 has been down for 5 minutes.'
+              description: PostgreSQL or its exporter is not answering. With one instance, the application cannot reach its database.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabaseinstancedown
+
+  - name: archiving that fails after its last success fires on the primary only, and resolves when an archive succeeds
+    interval: 1m
+    input_series:
+      # The primary archives every minute until minute 5, then fails every
+      # minute; from minute 16 it archives again.
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '100+60x5 400x10 2000x4'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '-1x5 460+60x14'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x20'
+      # A replica reporting an older failure is not the archiver.
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="team-payments", application="notes", pod="notes-db-2"}'
+        values: '100x20'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="team-payments", application="notes", pod="notes-db-2"}'
+        values: '200x20'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="team-payments", application="notes", pod="notes-db-2"}'
+        values: '1x20'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: AegisDatabaseWALArchivingFailing, exp_alerts: []}
+      - {eval_time: 10m, alertname: AegisDatabaseWALArchivingFailing, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisDatabaseWALArchivingFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: team-payments, application: notes, pod: notes-db-1}
+            exp_annotations:
+              summary: 'team-payments/notes: write-ahead log archiving has been failing or stuck for 5 minutes.'
+              description: Nothing written since the last archived segment can be restored, and the WAL piles up on the database's volume.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasewalarchivingfailing
+      - {eval_time: 17m, alertname: AegisDatabaseWALArchivingFailing, exp_alerts: []}
+
+  - name: archiving stuck on a store that does not answer fires; segments archived late do not
+    interval: 1m
+    input_series:
+      # team-payments: no failure is ever recorded, but segments wait from
+      # minute 3 and nothing is archived after minute 2.
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '100x30'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '-1x30'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x2 60+60x28'
+      - series: 'cnpg_collector_pg_wal_archive_status{namespace="team-payments", application="notes", pod="notes-db-1", value="ready"}'
+        values: '0x2 1+1x28'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x30'
+      # team-orders: an idle database, long since its last archive, with
+      # nothing waiting.
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="team-orders", application="orders", pod="orders-db-1"}'
+        values: '100x30'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="team-orders", application="orders", pod="orders-db-1"}'
+        values: '-1x30'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="team-orders", application="orders", pod="orders-db-1"}'
+        values: '3600+60x30'
+      - series: 'cnpg_collector_pg_wal_archive_status{namespace="team-orders", application="orders", pod="orders-db-1", value="ready"}'
+        values: '0x30'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="team-orders", application="orders", pod="orders-db-1"}'
+        values: '0x30'
+    alert_rule_test:
+      # seconds_since_last_archival passes 300 at minute 7 (60 at minute 3).
+      - {eval_time: 7m, alertname: AegisDatabaseWALArchivingFailing, exp_alerts: []}
+      - {eval_time: 11m, alertname: AegisDatabaseWALArchivingFailing, exp_alerts: []} # pending
+      - eval_time: 13m
+        alertname: AegisDatabaseWALArchivingFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: team-payments, application: notes, pod: notes-db-1}
+            exp_annotations:
+              summary: 'team-payments/notes: write-ahead log archiving has been failing or stuck for 5 minutes.'
+              description: Nothing written since the last archived segment can be restored, and the WAL piles up on the database's volume.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasewalarchivingfailing
+
+  - name: a failed base backup fires until one succeeds
+    interval: 1m
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '1000x15 3000x5'
+      # 0 until the first failure, at minute 6.
+      - series: 'barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x5 2000x15'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisDatabaseBackupFailed, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisDatabaseBackupFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-payments, application: notes}
+            exp_annotations:
+              summary: 'team-payments/notes: the latest base backup failed.'
+              description: No base backup has succeeded since. Restores replay the WAL from the backup before it, which takes longer.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackupfailed
+      - {eval_time: 17m, alertname: AegisDatabaseBackupFailed, exp_alerts: []}
+
+  - name: a base backup older than 26 hours fires after an hour
+    interval: 1m
+    input_series:
+      # The last backup succeeded one hour in; none after.
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '3600x1800'
+    alert_rule_test:
+      - {eval_time: 27h, alertname: AegisDatabaseBackupTooOld, exp_alerts: []}
+      - {eval_time: 28h, alertname: AegisDatabaseBackupTooOld, exp_alerts: []} # pending
+      - eval_time: 28h5m
+        alertname: AegisDatabaseBackupTooOld
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-payments, application: notes}
+            exp_annotations:
+              summary: 'team-payments/notes: no base backup has succeeded for over 26 hours.'
+              description: 'The latest is 1d 3h 5m 0s old.'
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackuptooold
+
+  - name: a replica more than 5 minutes behind fires after 5 minutes
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_replication_lag{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x20'
+      - series: 'cnpg_pg_replication_lag{namespace="team-payments", application="notes", pod="notes-db-2"}'
+        values: '0x5 400x15'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisDatabaseReplicationLagging, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisDatabaseReplicationLagging
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-payments, application: notes, pod: notes-db-2}
+            exp_annotations:
+              summary: 'team-payments/notes: replica notes-db-2 is more than 5 minutes behind the primary.'
+              description: 'It is 6m 40s behind. A failover to it now would lose those writes.'
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasereplicationlagging
+
+  - name: a replica whose WAL receiver stops fires after 5 minutes; the primary never does
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_replication_in_recovery{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x20'
+      - series: 'cnpg_pg_replication_is_wal_receiver_up{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x20'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="team-payments", application="notes", pod="notes-db-2"}'
+        values: '1x20'
+      - series: 'cnpg_pg_replication_is_wal_receiver_up{namespace="team-payments", application="notes", pod="notes-db-2"}'
+        values: '1x5 0x15'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisDatabaseReplicaNotStreaming, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisDatabaseReplicaNotStreaming
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-payments, application: notes, pod: notes-db-2}
+            exp_annotations:
+              summary: 'team-payments/notes: replica notes-db-2 is not streaming from the primary.'
+              description: The replica is falling behind and cannot take over without losing writes.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasereplicanotstreaming
+
+  - name: a database volume under 10% free fires after 5 minutes; other volumes do not
+    interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", namespace="team-payments", persistentvolumeclaim="notes-db-1"}'
+        values: '50x5 5x15'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubelet", namespace="team-payments", persistentvolumeclaim="notes-db-1"}'
+        values: '100x20'
+      # Not a database's volume.
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", namespace="team-payments", persistentvolumeclaim="uploads"}'
+        values: '5x20'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubelet", namespace="team-payments", persistentvolumeclaim="uploads"}'
+        values: '100x20'
+      - series: 'cnpg_collector_up{job="aegis-system/aegis-databases", namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '1x20'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisDatabaseVolumeFillingUp, exp_alerts: []} # pending
+      - eval_time: 12m
+        alertname: AegisDatabaseVolumeFillingUp
+        exp_alerts:
+          - exp_labels: {severity: warning, job: kubelet, namespace: team-payments, persistentvolumeclaim: notes-db-1, application: notes}
+            exp_annotations:
+              summary: 'team-payments/notes: database volume notes-db-1 has less than 10% free.'
+              description: '5% free. PostgreSQL stops accepting writes when it is full.'
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasevolumefillingup

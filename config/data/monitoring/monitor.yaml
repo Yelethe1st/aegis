@@ -1,0 +1,39 @@
+# Scrapes CloudNativePG's exporter (port `metrics`, 9187) on every database
+# instance Aegis runs, in any namespace: one platform-owned PodMonitor, as
+# CloudNativePG recommends now that its Cluster-managed PodMonitor
+# (spec.monitoring.enablePodMonitor) is deprecated. Aegis labels the
+# instances platform.aegishq.dev/database=<application> through the
+# Cluster's spec.inheritedMetadata (not .../application, which the
+# application's Service selects on); tenants cannot create Clusters or
+# Pods, so only the platform's databases match. Each
+# tenant's `database` NetworkPolicy admits the platform Prometheus to that
+# port only.
+#
+# The target's namespace always wins (honorLabels false), so the tenant-scoped
+# Prometheus API (ADR 0020) shows each tenant its own databases' series.
+# Plain HTTP, CloudNativePG's default: see ADR 0021 for why the scrape is not
+# over TLS.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: aegis-databases
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      cnpg.io/podRole: instance
+    matchExpressions:
+      - {key: platform.aegishq.dev/database, operator: Exists}
+  podMetricsEndpoints:
+    - port: metrics
+      honorLabels: false
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_platform_aegishq_dev_database]
+          targetLabel: application
+      # CloudNativePG's queries and the Barman Cloud plugin's backup times;
+      # not the exporter's own Go runtime series.
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          action: keep
+          regex: cnpg_.+|barman_cloud_cloudnative_pg_io_.+

@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Metrics and alerts for applications' databases (ADR 0021), for clusters
+# running CloudNativePG and the Prometheus Operator. Kept out of
+# config/default, like config/prometheus. The Kind lab applies it in
+# make data-up.
+namespace: aegis-system
+labels:
+  # The lab Prometheus (deploy/monitoring/values.yaml) selects on this label.
+  - pairs: {app.kubernetes.io/part-of: aegis}
+    includeSelectors: false
+resources:
+  - monitor.yaml
+  - rules.yaml

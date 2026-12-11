@@ -134,8 +134,8 @@ make test-scanning            # Kind e2e: reports per tenant, a planted secret n
 make tenant-metrics-up        # tenant-scoped Prometheus API in Kind (after monitoring-up, cost-up, scaling-up)
 make test-tenant-metrics      # Kind e2e: each tenant reads only its own series and cost; assistant history
 make test-assistant           # Kind e2e: aegisctl mcp as an AI assistant, read-only and tenant-scoped
-make data-up                  # CloudNativePG, its Barman Cloud plugin and a per-tenant RustFS bucket in Kind
-make test-data                # Kind e2e: migrations, verified TLS, isolation, backup and measured restore
+make data-up                  # CloudNativePG, its Barman Cloud plugin, a per-tenant RustFS bucket and database alerts in Kind (after monitoring-up)
+make test-data                # Kind e2e: migrations, verified TLS, isolation, backup, measured restore and the archiving alert
 make local-down               # deletes the entire aegis Kind cluster
 ```
 

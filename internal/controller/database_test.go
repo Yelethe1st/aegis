@@ -101,6 +101,11 @@ var _ = Describe("Databases", func() {
 			c := cluster()
 			Expect(metav1.IsControlledBy(c, app)).To(BeTrue())
 			Expect(c.Labels).To(HaveKeyWithValue(platform.ApplicationLabel, key.Name))
+			// The instance Pods are labelled for the database PodMonitor,
+			// never with the label the application's Service selects on.
+			Expect(c.Spec.InheritedMetadata).NotTo(BeNil())
+			Expect(c.Spec.InheritedMetadata.Labels).To(HaveKeyWithValue(platform.DatabaseLabel, key.Name))
+			Expect(c.Spec.InheritedMetadata.Labels).NotTo(HaveKey(platform.ApplicationLabel))
 			Expect(c.Spec.Instances).To(Equal(1), "defaulted by the CRD")
 			Expect(c.Spec.ImageName).To(Equal(image))
 			Expect(c.Spec.StorageConfiguration.Size).To(Equal("2Gi"))

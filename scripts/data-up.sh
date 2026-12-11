@@ -5,8 +5,9 @@
 # serving TLS from the lab CA (scripts/cert-manager-up.sh); and, per tenant,
 # a bucket, an access key that reaches only that bucket, the ObjectStore
 # that uses it, and the databases' egress to the API server and the store.
-# Then restarts the Aegis controller so it starts serving databases. Safe to
-# rerun. Lab only: every call names the kind-aegis context. Prints no
+# Then the databases' metrics and alerts (config/data/monitoring), and
+# restarts the Aegis controller so it starts serving databases. Needs make
+# monitoring-up. Safe to rerun. Lab only: every call names the kind-aegis context. Prints no
 # secret value.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +15,8 @@ export PATH="$PWD/bin:$PATH"
 for tool in docker kind kubectl curl shasum openssl base64; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
 k() { kubectl --context kind-aegis "$@"; }
 k get deployment/aegis-controller -n aegis-system >/dev/null
+k -n monitoring get statefulset/prometheus-kube-prometheus-stack-prometheus >/dev/null 2>&1 ||
+  { echo 'The platform Prometheus is missing: run make monitoring-up first.' >&2; exit 1; }
 
 ./scripts/cert-manager-up.sh
 
@@ -230,6 +233,8 @@ spec:
 EOF
   echo "database egress for $t: API server $(echo "$apiserver" | tr '\n' ' ')port $port, backup store"
 done
+
+k apply --server-side --field-manager=aegis-bootstrap -k config/data/monitoring
 
 k -n aegis-system rollout restart deployment/aegis-controller
 k -n aegis-system rollout status deployment/aegis-controller --timeout=180s
