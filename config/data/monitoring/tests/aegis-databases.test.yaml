@@ -144,6 +144,37 @@ tests:
               description: 'The latest is 1d 3h 5m 0s old.'
               runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackuptooold
 
+  - name: a new database alerts on nothing while its first backup runs, and on a missing backup after 2 hours
+    interval: 1m
+    input_series:
+      # team-payments: started at 0, first backup completes at minute 4.
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x3 240x200'
+      - series: 'cnpg_pg_postmaster_start_time{namespace="team-payments", application="notes", pod="notes-db-1"}'
+        values: '0x203'
+      # team-orders: started at 0, never backed up.
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="team-orders", application="orders", pod="orders-db-1"}'
+        values: '0x1700'
+      - series: 'cnpg_pg_postmaster_start_time{namespace="team-orders", application="orders", pod="orders-db-1"}'
+        values: '0x1700'
+    alert_rule_test:
+      # Nothing pending at all while the first backup runs: the race the
+      # e2e suite used to wait out.
+      - {eval_time: 2m, alertname: AegisDatabaseBackupTooOld, exp_alerts: []}
+      - {eval_time: 2m, alertname: AegisDatabaseBackupMissing, exp_alerts: []}
+      - {eval_time: 2h, alertname: AegisDatabaseBackupMissing, exp_alerts: []}
+      - eval_time: 2h1m
+        alertname: AegisDatabaseBackupMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-orders, application: orders}
+            exp_annotations:
+              summary: 'team-orders/orders: the database has no base backup.'
+              description: PostgreSQL has run for over 2 hours without a completed base backup, so the database cannot be restored.
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackupmissing
+      # time() - 0 passes 26 hours here; the old rule fired on the 0 and
+      # went pending from creation in a real cluster, where time() is large.
+      - {eval_time: 28h, alertname: AegisDatabaseBackupTooOld, exp_alerts: []}
+
   - name: a replica more than 5 minutes behind fires after 5 minutes
     interval: 1m
     input_series:

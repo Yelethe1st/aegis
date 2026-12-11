@@ -89,9 +89,11 @@ take one sooner by creating a `Backup` for the Cluster with
 
 ## AegisDatabaseBackupTooOld
 
-No base backup has succeeded for over 26 hours, for an hour. Base backups
-run daily (the controller's `--database-backup-schedule`), and once when a
-database is created.
+No base backup has succeeded for over 26 hours, for an hour, on a database
+that has had one. Base backups run daily (the controller's
+`--database-backup-schedule`), and once when a database is created. A
+database that never had one raises
+[AegisDatabaseBackupMissing](#aegisdatabasebackupmissing) instead.
 
 1. Check whether backups are failing (see
    [AegisDatabaseBackupFailed](#aegisdatabasebackupfailed)) or not being
@@ -104,6 +106,24 @@ database is created.
 
 2. A schedule that never runs points at CloudNativePG's operator:
    `kubectl -n cnpg-system logs deployment/cnpg-controller-manager`.
+
+## AegisDatabaseBackupMissing
+
+The database has no completed base backup, although PostgreSQL has run for
+over 2 hours. One is taken when the database is created, normally within
+minutes; without it the database cannot be restored at all.
+
+1. Look for the creation backup and why it did not complete:
+
+   ```sh
+   kubectl -n <namespace> get backups -l cnpg.io/cluster=<application>-db
+   kubectl -n <namespace> describe scheduledbackup <application>-db
+   ```
+
+2. A `Backup` that failed points at the store, as for
+   [AegisDatabaseWALArchivingFailing](#aegisdatabasewalarchivingfailing);
+   none at all points at CloudNativePG's operator, as for
+   [AegisDatabaseBackupTooOld](#aegisdatabasebackuptooold).
 
 ## AegisDatabaseReplicationLagging
 

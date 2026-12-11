@@ -23,7 +23,7 @@ Decisions: [ADR 0021](adr/0021-application-databases.md).
 | `make test-policies` | 40 of 40, including a database Pod admitted at the pinned digests and three that are denied: another digest, a tag only, an unlisted image |
 | `make test` | The database envtest specs: the Cluster and backup schedule Aegis writes, against CloudNativePG's CRDs; connection files and the migration init container; readiness; no update on a rerun; refusals to remove a database, shrink it, add a restore later, or take over a foreign Cluster; `Validate()` agreeing with the CRD |
 | `make manifests` | 149 resources valid, the backup store, ObjectStores, database PodMonitor and alert rules included |
-| `make test-alerts` | The seven database alerts, each firing, staying quiet and resolving as intended, including archiving stuck with no failure recorded and an idle database that must not alert |
+| `make test-alerts` | The eight database alerts, each firing, staying quiet and resolving as intended, including archiving stuck with no failure recorded, an idle database that must not alert, and a new database with no alert while its first backup runs |
 | `make security-check` | The new `notes` sample image: 0 High or Critical findings |
 | `scripts/data/verify-images.sh` | The pinned operator and PostgreSQL digests carry CloudNativePG's Cosign signatures |
 
@@ -44,19 +44,20 @@ The e2e checks:
 | Restored archives | Each restored database archives under its own new name |
 | Metrics | The instance scraped through the platform's PodMonitor; every series carries the Pod's own namespace and the application; the plugin's last backup time reported after the first backup; no database alert active in a healthy lab |
 | Metrics port | team-payments' own Pod connects to the exporter on 9187; team-orders' Pod times out |
-| WAL archiving alert | With the backup store stopped and notes written every 2 seconds: pending after 5 minutes 4 seconds, firing after 10 minutes 8 seconds (`for: 5m`), resolved 51 seconds after the store was back. It runs last, on a restored database: run just before the restores in CI, it was followed by a point-in-time restore that never reached its target, most likely because WAL from the outage was still waiting to be archived when the database was deleted (not confirmed) |
+| WAL archiving alert | With the backup store stopped and notes written every 2 seconds, on a restored database after the restores: pending after 5 minutes 4 seconds, firing after 9 minutes 57 seconds (`for: 5m`), resolved 1 minute 31 seconds after the store was back |
 
 ## Recovery measurements
 
 Notes were written every half second until the application and its database
-were deleted. Then two applications were declared that restore from the
+were deleted, 30 seconds after the point-in-time target in the first run and
+90 seconds after it in the later one (see below). Then two applications were declared that restore from the
 deleted one's archive, at the same time.
 
 | Measure | First run | With the alert exercise |
 | --- | --- | --- |
-| Restore to a point in time (declared to Ready) | 1 minute 11 seconds | 1 minute 22 seconds |
-| Restore to the end of the archive (declared to Ready) | 2 minutes 2 seconds | 2 minutes 23 seconds |
-| Data lost at deletion (RPO) | 7 of 113 notes: the last 4 seconds of writes | 40 of 113 notes: the last 20 seconds |
+| Restore to a point in time (declared to Ready) | 1 minute 11 seconds | 1 minute 17 seconds |
+| Restore to the end of the archive (declared to Ready) | 2 minutes 2 seconds | 1 minute 22 seconds |
+| Data lost at deletion (RPO) | 7 of 113 notes: the last 4 seconds of writes | 25 of 231 notes: the last 13 seconds |
 
 `archive_timeout` (60 seconds) bounds the loss on a database that is
 written to; this run lost much less, and why was not measured. One run on
@@ -78,6 +79,20 @@ a two-node lab is not a service-level objective.
   so CloudNativePG's sample archiving rule would have alerted only then.
   The rule also fires now when segments wait and none has been archived
   for 5 minutes. Archiving resumed within 7 seconds of the store's return.
+- The point-in-time restore failed twice, in CI and locally, staying in
+  "Setting up primary". A restore to a point in time completes only once
+  it replays a commit after the target, and the test deleted the database
+  30 seconds after the target while the deletion loses up to 21 seconds
+  of writes (measured), so none of those commits may have been archived.
+  The recovery logs were gone before they could confirm it; the test now
+  writes for 90 seconds after the target, and prints PostgreSQL's recovery
+  messages if a restore fails again. Moving the outage exercise after the
+  restores, done first, was not the cause.
+- The backup-age alert went pending on every new database: the plugin
+  reports 0 before the first backup. It now applies only once a backup
+  exists, `AegisDatabaseBackupMissing` covers a database that never had
+  one, and the e2e suite checks Prometheus's alert history for any
+  database alert, even pending, since the database was declared.
 - Prometheus twice stopped scraping every target for about 5 minutes while
   the host was idle outside `caffeinate`; the measurements above come from
   runs kept awake.

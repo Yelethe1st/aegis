@@ -43,7 +43,8 @@ var _ = Describe("Databases", Ordered, Label("data"), func() {
 		Checksum    string `json:"checksum"`
 		LastCreated string `json:"lastCreated"`
 	}
-	var backup string // the first application's archive
+	var backup string     // the first application's archive
+	var created time.Time // when the first application was declared
 
 	apply := func(manifest []byte) {
 		GinkgoHelper()
@@ -202,6 +203,7 @@ var _ = Describe("Databases", Ordered, Label("data"), func() {
 	})
 
 	It("creates the database, migrates it before the application starts, and connects over verified TLS", func() {
+		created = time.Now()
 		apply(declaration(app, nil))
 		took := ready(app, 8*time.Minute)
 		report("database and application ready", took.Round(time.Second).String())
@@ -368,15 +370,17 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 		namespaces, err := values(fmt.Sprintf(`count by (namespace) (cnpg_collector_up{application=%q})`, app))()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(namespaces).To(HaveLen(1), "the series carry the Pod's own namespace, which the tenant metrics API filters on")
-		// AegisDatabaseBackupTooOld is pending from creation until the
-		// plugin reports the first backup; it clears at the next evaluation.
-		Eventually(func(g Gomega) {
-			states, err := alertStates()
-			g.Expect(err).NotTo(HaveOccurred())
-			for key := range states {
-				g.Expect(key).NotTo(HavePrefix("AegisDatabase"), "a database alert is active in a healthy lab")
-			}
-		}).WithTimeout(2 * time.Minute).WithPolling(10 * time.Second).Should(Succeed())
+		// No database alert has been even pending since the database was
+		// declared, including while its first backup ran: Prometheus keeps
+		// every pending and firing alert as an ALERTS series.
+		window := time.Since(created).Round(time.Minute) + time.Minute
+		history, err := query(fmt.Sprintf(`max_over_time(ALERTS{alertname=~"AegisDatabase.*", namespace=%q}[%ds])`, ns, int(window.Seconds())))
+		Expect(err).NotTo(HaveOccurred())
+		var active []string
+		for _, r := range history {
+			active = append(active, r.Metric["alertname"]+" "+r.Metric["application"]+" "+r.Metric["alertstate"])
+		}
+		Expect(active).To(BeEmpty(), "database alerts active in a healthy lab within the last %s", window)
 
 		By("letting the tenant's own Pods reach the exporter, and no other tenant's")
 		ip := kubectl("-n", ns, "get", "pod", app+"-db-1", "-o", "jsonpath={.status.podIP}")
@@ -425,7 +429,12 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 				}
 			}
 		}()
-		time.Sleep(30 * time.Second)
+		// A point-in-time restore completes only once it replays a commit
+		// after the target, so some must be archived before the deletion:
+		// longer than archive_timeout (60s) plus the archiving itself.
+		// With 30s, the deletion's data loss (up to 21s measured) could
+		// swallow all of them, and the restore never became ready.
+		time.Sleep(90 * time.Second)
 		kubectl("-n", ns, "delete", "platformapplication", app, "--wait=false")
 		Eventually(notFound(ns, "cluster", app+"-db")).WithTimeout(3 * time.Minute).Should(BeTrue())
 		close(stop)
@@ -437,6 +446,21 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 		Eventually(notFound(ns, "platformapplication", app)).WithTimeout(3 * time.Minute).Should(BeTrue())
 
 		By("restoring one database to the point in time, and one to the end of the archive")
+		DeferCleanup(func() {
+			if !CurrentSpecReport().Failed() {
+				return
+			}
+			// PostgreSQL's recovery messages, which name the target and where
+			// recovery stopped; no statement or credential.
+			for _, name := range []string{pitr, restored} {
+				out := tryKubectl("-n", ns, "logs", "-l", "cnpg.io/cluster="+name+"-db", "--all-containers", "--prefix", "--tail=400").Stdout
+				for _, line := range strings.Split(out, "\n") {
+					if strings.Contains(line, "recovery") || strings.Contains(line, "FATAL") {
+						_, _ = fmt.Fprintln(GinkgoWriter, line)
+					}
+				}
+			}
+		})
 		apply(declaration(pitr, map[string]any{"backup": backup, "targetTime": target.Format(time.RFC3339)}))
 		apply(declaration(restored, map[string]any{"backup": backup}))
 		var wg sync.WaitGroup

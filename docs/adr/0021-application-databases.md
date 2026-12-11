@@ -139,9 +139,9 @@ types as a separate Go module (`github.com/cloudnative-pg/api`).
     gives each tenant its own databases' series with no change. The tenant's
     `database` NetworkPolicy admits the platform Prometheus to port 9187
     only.
-    Seven alerts, with runbooks in `docs/runbooks/database-alerts.md` and
-    promtool tests: an instance down, WAL archiving failing, a failed or
-    too old base backup, replication lagging or not streaming (CNPG's sample
+    Eight alerts, with runbooks in `docs/runbooks/database-alerts.md` and
+    promtool tests: an instance down, WAL archiving failing, a failed, too
+    old or missing base backup, replication lagging or not streaming (CNPG's sample
     rules, with its thresholds), and a volume under 10% free. CNPG's sample
     archiving rule waits for PostgreSQL to record a failed attempt; with the
     lab's store stopped, the archive command hung instead and the first
@@ -195,6 +195,9 @@ types as a separate Go module (`github.com/cloudnative-pg/api`).
   only. EBS volumes on EKS report usage, once the kubelet is scraped there.
 - The backup-age alert assumes the default daily schedule; a cluster that
   changes `--database-backup-schedule` changes the alert's 26 hours with it.
+  The plugin reports 0 before a database's first backup, so the age alert
+  applies only once one exists; a database without any alerts after
+  PostgreSQL has run for 2 hours, which a restart of PostgreSQL defers.
 - No database dashboard yet: the series are in the platform Prometheus and,
   for each tenant, its metrics API.
 - CNPG's Cluster status has no `observedGeneration`, so for a moment after

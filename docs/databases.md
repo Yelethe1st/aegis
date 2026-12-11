@@ -105,7 +105,7 @@ for example:
 | `cnpg_pg_replication_lag` | Seconds a replica is behind (with replicas) |
 
 The platform alerts when an instance is down, WAL archiving fails, a base
-backup fails or is more than 26 hours old, a replica lags or stops
+backup fails, is more than 26 hours old or has never completed, a replica lags or stops
 streaming, or a volume has less than 10% free. Each alert names the
 application; what to do is in the
 [database runbook](runbooks/database-alerts.md).

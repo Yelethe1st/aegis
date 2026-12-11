@@ -65,15 +65,33 @@ spec:
             runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackupfailed
         - alert: AegisDatabaseBackupTooOld
           # Base backups run daily (--database-backup-schedule); 26 hours
-          # leaves room for one slow run. Also fires when a database has had
-          # no backup at all for an hour, although one is taken at creation.
-          expr: time() - max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 26 * 3600
+          # leaves room for one slow run. Only once a backup exists: the
+          # plugin reports 0 before the first, which BackupMissing covers.
+          expr: |
+            time() - max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 26 * 3600
+              and
+            max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 0
           for: 1h
           labels: {severity: warning}
           annotations:
             summary: '{{ $labels.namespace }}/{{ $labels.application }}: no base backup has succeeded for over 26 hours.'
             description: 'The latest is {{ $value | humanizeDuration }} old.'
             runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackuptooold
+        - alert: AegisDatabaseBackupMissing
+          # A database with no base backup at all, although PostgreSQL has
+          # been running for 2 hours: one is taken at creation, normally
+          # within minutes. Timed from PostgreSQL's start, so a restart
+          # defers it; a new database never alerts while its first backup
+          # is under way.
+          expr: |
+            max by (namespace, application) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) == 0
+              and on (namespace, application)
+            time() - max by (namespace, application) (cnpg_pg_postmaster_start_time) > 2 * 3600
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.application }}: the database has no base backup.'
+            description: PostgreSQL has run for over 2 hours without a completed base backup, so the database cannot be restored.
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/database-alerts.md#aegisdatabasebackupmissing
         - alert: AegisDatabaseReplicationLagging
           expr: max by (namespace, application, pod) (cnpg_pg_replication_lag) > 300
           for: 5m
