@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning tenant-metrics-up test-tenant-metrics test-assistant infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning tenant-metrics-up test-tenant-metrics data-up test-data test-assistant infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -88,6 +88,12 @@ test-cost:
 test-tenant-metrics: build
 	$(E2E) -ginkgo.label-filter=tenant-metrics
 
+# Applications' PostgreSQL databases through CloudNativePG: migrations,
+# verified TLS, tenant isolation, backups and a measured restore. Run it
+# after data-up. ADR 0021.
+test-data: build
+	$(E2E) -ginkgo.label-filter=data
+
 # Needs make scanning-up. Checks that Trivy Operator scans each tenant's
 # running workloads, reports a planted secret without its value, and that
 # each tenant reads only its own reports. ADR 0019.
@@ -123,7 +129,7 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/cost config/scanning config/tenant-metrics config/lab-ca config/delivery config/gateway config/secrets/kind config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
+	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/cost config/scanning config/tenant-metrics config/lab-ca config/data/kind config/delivery config/gateway config/secrets/kind config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
 		kubectl kustomize "$$k" && echo ---; done; \
 	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml deploy/opencost/namespace.yaml deploy/trivy-operator/namespace.yaml; do \
 		cat "$$f" && echo ---; done; \
@@ -203,13 +209,18 @@ scanning-up: monitoring-tools
 tenant-metrics-up:
 	./scripts/tenant-metrics-up.sh
 
+data-up:
+	./scripts/data-up.sh
+
 # Refresh the third-party CRDs the envtest suite loads (Argo Rollouts'
 # Rollout, Gateway API's HTTPRoute, the External Secrets Operator's
-# ExternalSecret), after bumping their release.env.
+# ExternalSecret, CloudNativePG's Cluster and ScheduledBackup), after bumping
+# their release.env.
 update-test-crds:
 	./hack/argo-rollouts-crd/update.sh
 	./hack/gateway-api-crd/update.sh
 	./hack/external-secrets-crd/update.sh
+	./hack/cloudnative-pg-crd/update.sh
 
 install:
 	kubectl apply -k config/crd

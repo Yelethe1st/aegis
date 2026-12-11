@@ -50,6 +50,10 @@ jobs:
       - run: make security-tools
       - run: make test-security
       - run: make security-check
+      # The CloudNativePG images tenants' database Pods are admitted with
+      # (ADR 0021) must be the digests CloudNativePG signed.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: scripts/data/verify-images.sh
       - name: Preserve reports even when a gate fails
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

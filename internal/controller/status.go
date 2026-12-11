@@ -50,6 +50,10 @@ func (r *ApplicationReconciler) setStatus(ctx context.Context, app *platform.Pla
 	if app.Spec.Exposed() && r.Exposure.Available {
 		app.Status.URL = r.Exposure.URL(app)
 	}
+	app.Status.Database = nil
+	if app.Spec.Database != nil && r.Databases.Available {
+		app.Status.Database = &platform.DatabaseStatus{BackupName: backupName(app)}
+	}
 	meta.SetStatusCondition(&app.Status.Conditions, metav1.Condition{
 		Type:               platform.ConditionReady,
 		Status:             ready.status,

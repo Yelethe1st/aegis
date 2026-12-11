@@ -1,0 +1,21 @@
+# team-payments's backup store: its own bucket, with an access key that reaches only
+# that bucket (scripts/data-up.sh creates both, and the Secrets). Aegis
+# points every database in the namespace at it (--database-object-store).
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata: {name: backups, namespace: team-payments}
+spec:
+  retentionPolicy: 7d
+  configuration:
+    destinationPath: s3://backups-team-payments/
+    endpointURL: https://rustfs.aegis-backups.svc:9000
+    endpointCA: {name: backups-ca, key: ca.crt}
+    s3Credentials:
+      accessKeyId: {name: backups-credentials, key: ACCESS_KEY_ID}
+      secretAccessKey: {name: backups-credentials, key: ACCESS_SECRET_KEY}
+    wal: {compression: gzip}
+    data: {compression: gzip}
+  instanceSidecarConfiguration:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 500m, memory: 512Mi}

@@ -151,10 +151,11 @@ def main():
         return int(image_scan(args.image, args.name))
     if args.command == "secrets":
         return int(secrets_scan(ROOT, "repository"))
-    for name in ("controller", "hello"):
+    for name in ("controller", "hello", "notes"):
         clear_results(name)
     failed = secrets_scan(ROOT, "repository")
-    for name, dockerfile in (("controller", "Dockerfile"), ("hello", "examples/hello/Dockerfile")):
+    for name, dockerfile in (("controller", "Dockerfile"), ("hello", "examples/hello/Dockerfile"),
+                             ("notes", "examples/notes/Dockerfile")):
         image = f"aegis-{name}:security"
         run(["docker", "build", "-t", image, "-f", dockerfile, "."], cwd=ROOT)
         failed = image_scan(image, name) or failed

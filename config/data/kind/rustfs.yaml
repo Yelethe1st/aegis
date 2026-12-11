@@ -1,0 +1,127 @@
+# The Kind lab's S3-compatible backup store (ADR 0021): one RustFS server,
+# serving TLS from the lab CA, with a bucket and an access key per tenant
+# that scripts/data-up.sh creates. Lab only: on EKS, backups go to S3.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aegis-backups
+  labels:
+    app.kubernetes.io/part-of: aegis
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: rustfs, namespace: aegis-backups}
+spec:
+  secretName: rustfs-tls
+  dnsNames:
+    - rustfs.aegis-backups.svc
+    - rustfs.aegis-backups.svc.cluster.local
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: aegis-lab-ca}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: rustfs-data, namespace: aegis-backups}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rustfs
+  namespace: aegis-backups
+  labels: {app.kubernetes.io/name: rustfs}
+spec:
+  replicas: 1
+  strategy: {type: Recreate} # one writer for the volume
+  selector:
+    matchLabels: {app.kubernetes.io/name: rustfs}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: rustfs}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: rustfs
+          image: docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: RUSTFS_ADDRESS, value: ':9000'}
+            - {name: RUSTFS_VOLUMES, value: /data}
+            - {name: RUSTFS_CONSOLE_ENABLE, value: 'false'}
+            - {name: RUSTFS_TLS_PATH, value: /tls}
+            - {name: RUSTFS_OBS_LOG_DIRECTORY, value: /logs}
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: rustfs-root, key: access-key}}
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: rustfs-root, key: secret-key}}
+          ports:
+            - {name: s3, containerPort: 9000, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: s3}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: s3}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: '1', memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: logs, mountPath: /logs}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: rustfs-data}
+        - name: tls
+          secret:
+            secretName: rustfs-tls
+            items:
+              - {key: tls.crt, path: rustfs_cert.pem}
+              - {key: tls.key, path: rustfs_key.pem}
+        - {name: logs, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rustfs, namespace: aegis-backups}
+spec:
+  selector: {app.kubernetes.io/name: rustfs}
+  ports:
+    - {name: s3, port: 9000, targetPort: s3, protocol: TCP}
+---
+# Only CloudNativePG's Pods in tenant namespaces (instances and their backup
+# and recovery jobs) and the setup Pod reach the store, and the store
+# reaches nothing. Each tenant's key still reads its own bucket only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: rustfs, namespace: aegis-backups}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: rustfs}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions: [{key: platform.aegishq.dev/tenant, operator: Exists}]
+          podSelector:
+            matchExpressions: [{key: cnpg.io/cluster, operator: Exists}]
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: rustfs-setup}
+      ports:
+        - {protocol: TCP, port: 9000}

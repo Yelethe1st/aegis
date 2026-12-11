@@ -1,0 +1,10 @@
+# Applications' databases run the PostgreSQL image CloudNativePG publishes,
+# pinned by digest (deploy/data/release.env), and are backed up through each
+# tenant's "backups" ObjectStore (make data-up, ADR 0021). Base backups run
+# daily at 02:00, the controller's default.
+- op: add
+  path: /spec/template/spec/containers/0/args/-
+  value: --database-image=ghcr.io/cloudnative-pg/postgresql:18.7-202611230809-minimal-trixie@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc
+- op: add
+  path: /spec/template/spec/containers/0/args/-
+  value: --database-object-store=backups

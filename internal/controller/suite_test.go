@@ -15,6 +15,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	cnpgv1 "github.com/cloudnative-pg/api/pkg/api/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
@@ -49,6 +50,7 @@ var _ = BeforeSuite(func() {
 
 	Expect(platform.AddToScheme(scheme.Scheme)).To(Succeed())
 	Expect(gatewayv1.Install(scheme.Scheme)).To(Succeed())
+	Expect(cnpgv1.AddToScheme(scheme.Scheme)).To(Succeed())
 
 	By("bootstrapping test environment")
 	testEnv = &envtest.Environment{
@@ -62,6 +64,9 @@ var _ = BeforeSuite(func() {
 			// The pinned External Secrets Operator's ExternalSecret CRD, for
 			// secrets.
 			filepath.Join("..", "..", "test", "crds", "external-secrets", "externalsecrets.external-secrets.io.yaml"),
+			// The pinned CloudNativePG release's Cluster and ScheduledBackup
+			// CRDs, for databases. Its webhook does not run here.
+			filepath.Join("..", "..", "test", "crds", "cloudnative-pg"),
 		},
 		ErrorIfCRDPathMissing: true,
 	}

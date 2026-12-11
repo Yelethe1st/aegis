@@ -50,6 +50,153 @@
           ],
           "additionalProperties": false
         },
+        "database": {
+          "description": "Database gives the application its own PostgreSQL database, run by\nCloudNativePG, backed up continuously and restorable from Git. It\ncannot be removed once set: deleting the application deletes it. See\ndocs/databases.md.",
+          "properties": {
+            "instances": {
+              "default": 1,
+              "description": "Number of PostgreSQL instances: one primary and, above 1, streaming\nreplicas that CloudNativePG fails over to.",
+              "format": "int32",
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "migrations": {
+              "description": "Migrations run before the application starts.",
+              "properties": {
+                "command": {
+                  "description": "Command runs in the application's image, with the database's\nconnection files mounted, before the application container starts in\nevery Pod. It must be idempotent and take a lock, as migration tools\ndo, and keep the schema compatible with the previous version, which\nstill runs during a rollout.",
+                  "items": {
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array",
+                  "x-kubernetes-list-type": "atomic"
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "type": "object",
+              "additionalProperties": false
+            },
+            "resources": {
+              "description": "CPU and memory for each instance. Defaults to requests of 100m and\n256Mi and limits of 1 CPU and 512Mi.",
+              "properties": {
+                "claims": {
+                  "description": "Claims lists the names of resources, defined in spec.resourceClaims,\nthat are used by this container.\n\nThis field depends on the\nDynamicResourceAllocation feature gate.\n\nThis field is immutable. It can only be set for containers.",
+                  "items": {
+                    "description": "ResourceClaim references one entry in PodSpec.ResourceClaims.",
+                    "properties": {
+                      "name": {
+                        "description": "Name must match the name of one entry in pod.spec.resourceClaims of\nthe Pod where this field is used. It makes that resource available\ninside a container.",
+                        "type": "string"
+                      },
+                      "request": {
+                        "description": "Request is the name chosen for a request in the referenced claim.\nIf empty, everything from the claim is made available, otherwise\nonly the result of this request.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object",
+                    "additionalProperties": false
+                  },
+                  "type": "array",
+                  "x-kubernetes-list-map-keys": [
+                    "name"
+                  ],
+                  "x-kubernetes-list-type": "map"
+                },
+                "limits": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                    "x-kubernetes-int-or-string": true
+                  },
+                  "description": "Limits describes the maximum amount of compute resources allowed.\nMore info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+                  "type": "object"
+                },
+                "requests": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                    "x-kubernetes-int-or-string": true
+                  },
+                  "description": "Requests describes the minimum amount of compute resources required.\nIf Requests is omitted for a container, it defaults to Limits if that is explicitly specified,\notherwise to an implementation-defined value. Requests cannot exceed Limits.\nMore info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+                  "type": "object"
+                }
+              },
+              "type": "object",
+              "additionalProperties": false
+            },
+            "restore": {
+              "description": "Restore creates the database from a backup instead of empty. It is\nread only when the database is created.",
+              "properties": {
+                "backup": {
+                  "description": "Backup names the archive to restore: the status.database.backupName\nan application in this namespace reported, possibly one since\ndeleted.",
+                  "maxLength": 56,
+                  "minLength": 1,
+                  "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$",
+                  "type": "string"
+                },
+                "targetTime": {
+                  "description": "Restores up to this time (RFC 3339) instead of the end of the archive.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "backup"
+              ],
+              "type": "object",
+              "additionalProperties": false
+            },
+            "storage": {
+              "description": "Size of each instance's volume, such as 1Gi: from 1Gi to 100Gi. It can\ngrow, where the storage class allows it, but not shrink.",
+              "maxLength": 16,
+              "type": "string",
+              "x-kubernetes-validations": [
+                {
+                  "message": "storage must be a quantity from 1Gi to 100Gi",
+                  "rule": "isQuantity(self) && quantity(self).compareTo(quantity('1Gi')) >= 0 && quantity(self).compareTo(quantity('100Gi')) <= 0"
+                },
+                {
+                  "message": "storage can grow but not shrink",
+                  "rule": "!isQuantity(self) || !isQuantity(oldSelf) || quantity(self).compareTo(quantity(oldSelf)) >= 0"
+                }
+              ]
+            }
+          },
+          "required": [
+            "storage"
+          ],
+          "type": "object",
+          "x-kubernetes-validations": [
+            {
+              "message": "restore can only be set when the database is created",
+              "rule": "!has(self.restore) || (has(oldSelf.restore) && self.restore == oldSelf.restore)"
+            }
+          ],
+          "additionalProperties": false
+        },
         "exposure": {
           "description": "Exposure publishes the application over HTTPS through the platform\nGateway. See docs/exposure.md.",
           "properties": {
@@ -257,6 +404,12 @@
         "image"
       ],
       "type": "object",
+      "x-kubernetes-validations": [
+        {
+          "message": "a secret cannot be called \"database\" when the application has a database",
+          "rule": "!has(self.database) || !has(self.secrets) || !self.secrets.exists(s, s.name == 'database')"
+        }
+      ],
       "additionalProperties": false
     },
     "status": {
@@ -320,6 +473,16 @@
           ],
           "x-kubernetes-list-type": "map"
         },
+        "database": {
+          "properties": {
+            "backupName": {
+              "description": "BackupName is the archive this database's backups are written to,\nwhich restore.backup names to restore from it.",
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "additionalProperties": false
+        },
         "observedGeneration": {
           "format": "int64",
           "type": "integer"
@@ -345,6 +508,14 @@
     {
       "message": "name must be a DNS label of at most 63 characters",
       "rule": "size(self.metadata.name) <= 63 && self.metadata.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')"
+    },
+    {
+      "message": "with a database, the name must start with a letter and be at most 47 characters",
+      "rule": "!has(self.spec.database) || (size(self.metadata.name) <= 47 && self.metadata.name.matches('^[a-z]'))"
+    },
+    {
+      "message": "database cannot be removed; delete the application to delete its database",
+      "rule": "!has(oldSelf.spec.database) || has(self.spec.database)"
     }
   ],
   "additionalProperties": false

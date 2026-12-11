@@ -24,6 +24,7 @@ var SchemeBuilder = runtime.NewSchemeBuilder(func(s *runtime.Scheme) error {
 })
 var AddToScheme = SchemeBuilder.AddToScheme
 
+// +kubebuilder:validation:XValidation:rule="!has(self.database) || !has(self.secrets) || !self.secrets.exists(s, s.name == 'database')",message="a secret cannot be called \"database\" when the application has a database"
 type PlatformApplicationSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	Image string `json:"image"`
@@ -56,6 +57,74 @@ type PlatformApplicationSpec struct {
 	// +listMapKey=name
 	// +optional
 	Secrets []SecretSpec `json:"secrets,omitempty"`
+	// Database gives the application its own PostgreSQL database, run by
+	// CloudNativePG, backed up continuously and restorable from Git. It
+	// cannot be removed once set: deleting the application deletes it. See
+	// docs/databases.md.
+	// +optional
+	Database *DatabaseSpec `json:"database,omitempty"`
+}
+
+// Removing restore later is allowed; adding or changing it is not, because
+// it would not restore anything.
+// +kubebuilder:validation:XValidation:rule="!has(self.restore) || (has(oldSelf.restore) && self.restore == oldSelf.restore)",message="restore can only be set when the database is created"
+type DatabaseSpec struct {
+	// Size of each instance's volume, such as 1Gi: from 1Gi to 100Gi. It can
+	// grow, where the storage class allows it, but not shrink.
+	// +kubebuilder:validation:MaxLength=16
+	// +kubebuilder:validation:XValidation:rule="isQuantity(self) && quantity(self).compareTo(quantity('1Gi')) >= 0 && quantity(self).compareTo(quantity('100Gi')) <= 0",message="storage must be a quantity from 1Gi to 100Gi"
+	// +kubebuilder:validation:XValidation:rule="!isQuantity(self) || !isQuantity(oldSelf) || quantity(self).compareTo(quantity(oldSelf)) >= 0",message="storage can grow but not shrink"
+	Storage string `json:"storage"`
+	// Number of PostgreSQL instances: one primary and, above 1, streaming
+	// replicas that CloudNativePG fails over to.
+	// +kubebuilder:default=1
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=3
+	// +optional
+	Instances int32 `json:"instances,omitempty"`
+	// CPU and memory for each instance. Defaults to requests of 100m and
+	// 256Mi and limits of 1 CPU and 512Mi.
+	// +optional
+	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+	// Migrations run before the application starts.
+	// +optional
+	Migrations *MigrationsSpec `json:"migrations,omitempty"`
+	// Restore creates the database from a backup instead of empty. It is
+	// read only when the database is created.
+	// +optional
+	Restore *RestoreSpec `json:"restore,omitempty"`
+}
+
+type MigrationsSpec struct {
+	// Command runs in the application's image, with the database's
+	// connection files mounted, before the application container starts in
+	// every Pod. It must be idempotent and take a lock, as migration tools
+	// do, and keep the schema compatible with the previous version, which
+	// still runs during a rollout.
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MaxLength=1024
+	// +listType=atomic
+	Command []string `json:"command"`
+}
+
+type RestoreSpec struct {
+	// Backup names the archive to restore: the status.database.backupName
+	// an application in this namespace reported, possibly one since
+	// deleted.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=56
+	// +kubebuilder:validation:Pattern=`^[a-z]([-a-z0-9]*[a-z0-9])?$`
+	Backup string `json:"backup"`
+	// Restores up to this time (RFC 3339) instead of the end of the archive.
+	// +optional
+	TargetTime *metav1.Time `json:"targetTime,omitempty"`
+}
+
+type DatabaseStatus struct {
+	// BackupName is the archive this database's backups are written to,
+	// which restore.backup names to restore from it.
+	BackupName string `json:"backupName,omitempty"`
 }
 
 // SecretSpec names one secret in the tenant's secret store.
@@ -159,6 +228,8 @@ type PlatformApplicationStatus struct {
 	ReadyReplicas      int32 `json:"readyReplicas,omitempty"`
 	// URL is where the platform Gateway serves an exposed application.
 	URL string `json:"url,omitempty"`
+	// +optional
+	Database *DatabaseStatus `json:"database,omitempty"`
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
@@ -167,6 +238,8 @@ type PlatformApplicationStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 63 && self.metadata.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')",message="name must be a DNS label of at most 63 characters"
+// +kubebuilder:validation:XValidation:rule="!has(self.spec.database) || (size(self.metadata.name) <= 47 && self.metadata.name.matches('^[a-z]'))",message="with a database, the name must start with a letter and be at most 47 characters"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.spec.database) || has(self.spec.database)",message="database cannot be removed; delete the application to delete its database"
 // +kubebuilder:resource:shortName=papp
 // +kubebuilder:printcolumn:name="Ready",type=integer,JSONPath=`.status.readyReplicas`
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.image`

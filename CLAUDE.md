@@ -63,6 +63,7 @@ repo as technical debt to fix, not choices to keep.
 | Local tooling and CI | Kind docs (disabling default CNI); Calico docs; GitHub Actions docs |
 | Roadmap: EKS | EKS Best Practices Guide (including Karpenter); Karpenter docs (NodePools, disruption and consolidation); Terraform docs (tests and mocks, S3 backend); terraform-aws-modules `vpc` and `eks` (Karpenter submodule); ADR 0011 |
 | Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
+| Data | CloudNativePG docs (Cluster, bootstrap and recovery, backup, security, networking); Barman Cloud plugin docs (ObjectStore, parameters, retention); PostgreSQL docs (continuous archiving and point-in-time recovery, `archive_timeout`, SSL `verify-full`); ADR 0021 |
 | Cost attribution | OpenCost docs (Helm install, Prometheus configuration, on-prem custom pricing, allocation API, exported metrics); Prometheus docs (recording rules, naming); ADR 0003 (Aegis leads OpenCost; Atlas reuses it); ADR 0018 |
 | Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
 | Roadmap: progressive delivery | Argo Rollouts docs |
@@ -120,7 +121,10 @@ namespaces only, the skipped `aegis.local/` images, the Trivy server's
 `emptyDir` database and the unsigned, ungated secret fixture are recorded in
 [ADR 0019](docs/adr/0019-workload-scanning.md). The tenant Prometheus API's
 acceptance of tokens without a dedicated audience and its single lab replica
-are recorded in [ADR 0020](docs/adr/0020-tenant-metrics.md).
+are recorded in [ADR 0020](docs/adr/0020-tenant-metrics.md). Database Pods
+running as CloudNativePG's UID 26, the unsigned Barman Cloud sidecar admitted
+by digest alone, and the lab's static backup keys are recorded in
+[ADR 0021](docs/adr/0021-application-databases.md).
 
 ## Commands
 
@@ -141,6 +145,7 @@ make secrets-up && make test-secrets             # External Secrets Operator, la
 make cost-up && make test-cost                   # OpenCost, cost per tenant and application (after monitoring-up)
 make scanning-up && make test-scanning           # Trivy Operator, reports per tenant, planted secret never shown (after monitoring-up)
 make tenant-metrics-up && make test-tenant-metrics   # tenant-scoped Prometheus API (after monitoring-up, cost-up, scaling-up)
+make data-up && make test-data                       # CloudNativePG databases, per-tenant backups, measured restore
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies

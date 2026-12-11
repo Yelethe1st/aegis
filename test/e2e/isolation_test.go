@@ -169,8 +169,13 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			// Refuse a populated lab rather than consume its quota or change its policies.
 			Expect(strings.Fields(kubectl("-n", ns, "get", "papp", "-o", "jsonpath={.items[*].metadata.name}"))).
 				To(Equal([]string{"hello"}), "%s must contain only the hello sample; use a fresh lab", ns)
+			// The platform's own policies only: tenant-isolation, the
+			// database policy from config/tenants, and the databases' egress
+			// that make data-up adds (ADR 0021). None of them admits another
+			// tenant.
 			Expect(strings.Fields(kubectl("-n", ns, "get", "networkpolicy", "-o", "jsonpath={.items[*].metadata.name}"))).
-				To(Equal([]string{"tenant-isolation"}), "%s has unexpected policies; use a fresh lab", ns)
+				To(SatisfyAll(ContainElements("tenant-isolation", "database"), HaveEach(BeElementOf("tenant-isolation", "database", "database-egress"))),
+					"%s has unexpected policies; use a fresh lab", ns)
 			kubectl("-n", ns, "wait", "--for=condition=Ready", "papp/hello", "--timeout=90s")
 			kubectl("-n", ns, "wait", `--for=jsonpath={.status.used.count/platformapplications\.platform\.aegishq\.dev}`, "quota/tenant-budget", "--timeout=90s")
 			create(probePod(run, ns, "50m"), "", "")
@@ -268,10 +273,19 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				{"create", "secretstores.external-secrets.io"}, {"patch", "secretstores.external-secrets.io"},
 				{"create", "pushsecrets.external-secrets.io"}, {"create", "serviceaccounts/token"}, {"patch", "networkpolicies.networking.k8s.io"}, {"patch", "resourcequotas"}, {"create", "rolebindings.rbac.authorization.k8s.io"}, {"get", "secrets"},
 				// Tenants cannot exempt themselves from the admission policy.
-				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"}} {
+				{"create", "policyexceptions.policies.kyverno.io"}, {"create", "namespacedvalidatingpolicies.policies.kyverno.io"},
+				// Aegis writes databases and their backup schedules, and the
+				// platform owns the backup store: a tenant that could write a
+				// Cluster could restore from, or archive to, any path its key
+				// reaches, or run any image as PostgreSQL (ADR 0021).
+				{"create", "clusters.postgresql.cnpg.io"}, {"patch", "clusters.postgresql.cnpg.io"},
+				{"create", "backups.postgresql.cnpg.io"}, {"create", "scheduledbackups.postgresql.cnpg.io"},
+				{"create", "objectstores.barmancloud.cnpg.io"}, {"patch", "objectstores.barmancloud.cnpg.io"}} {
 				access(actor, src, vr[0], vr[1], false)
 			}
 			create(application(run+"-forbidden", dst), actor, "is forbidden")
+			access(actor, src, "list", "clusters.postgresql.cnpg.io", true)
+			access(actor, dst, "list", "clusters.postgresql.cnpg.io", false)
 
 			By("keeping the AI assistant identity read-only and inside its tenant (ADR 0017)")
 			access(actor, src, "list", "pods.metrics.k8s.io", true)
@@ -283,14 +297,14 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			}
 			bot := assistant(src)
 			for _, vr := range [][2]string{{"list", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"get", "pods/log"},
-				{"list", "events"}, {"list", "pods.metrics.k8s.io"}} {
+				{"list", "events"}, {"list", "pods.metrics.k8s.io"}, {"list", "clusters.postgresql.cnpg.io"}} {
 				access(bot, src, vr[0], vr[1], true)
 				access(bot, dst, vr[0], vr[1], false)
 			}
 			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"patch", "platformapplications.platform.aegishq.dev"},
 				{"delete", "platformapplications.platform.aegishq.dev"}, {"patch", "deployments.apps"}, {"patch", "deployments.apps/scale"},
 				{"create", "pods/exec"}, {"create", "pods/portforward"}, {"delete", "pods"}, {"get", "secrets"}, {"get", "deployments.apps"},
-				{"create", "serviceaccounts/token"}, {"get", "externalsecrets.external-secrets.io"}} {
+				{"create", "serviceaccounts/token"}, {"get", "externalsecrets.external-secrets.io"}, {"patch", "clusters.postgresql.cnpg.io"}} {
 				access(bot, src, vr[0], vr[1], false)
 			}
 			Expect(tokenFor(bot, src, "assistant")).To(BeFalse(), "the assistant cannot renew its own token")
@@ -323,10 +337,15 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 
 	for i, ns := range Tenants {
 		other := Tenants[1-i]
-		It("enforces CPU and application-count quotas in "+ns, func() {
+		It("enforces CPU, storage and application-count quotas in "+ns, func() {
 			actor := developer(ns)
 			// Three requested CPUs exceed the tenant's two-CPU aggregate budget.
 			create(probePod(run+"-oversized", ns, "3"), "", "exceeded quota")
+			// Databases' volumes count against a 10Gi storage budget (ADR 0021).
+			create(map[string]any{"apiVersion": "v1", "kind": "PersistentVolumeClaim",
+				"metadata": meta(run+"-oversized-volume", ns),
+				"spec":     map[string]any{"accessModes": []string{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]string{"storage": "11Gi"}}},
+			}, "", "exceeded quota")
 			// Ten application slots include hello; exercise the real count quota.
 			for j := range 9 {
 				create(application(fmt.Sprintf("%s-%d", run, j), ns), actor, "")

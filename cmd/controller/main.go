@@ -10,6 +10,7 @@ import (
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
 	"github.com/Yelethe1st/aegis/internal/controller"
+	cnpgv1 "github.com/cloudnative-pg/api/pkg/api/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -24,7 +25,7 @@ import (
 )
 
 func main() {
-	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway, secretStore string
+	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway, secretStore, databaseImage, databaseObjectStore, databaseBackupSchedule string
 	var secretRefresh time.Duration
 	var leader, secureMetrics, enableHTTP2 bool
 	// The metrics flags follow the Kubebuilder v4 scaffold: HTTPS with
@@ -41,6 +42,9 @@ func main() {
 	flag.StringVar(&gateway, "gateway", "", "Platform Gateway exposed applications attach to, as <namespace>/<name>")
 	flag.StringVar(&secretStore, "secret-store", "", "SecretStore, in every tenant namespace, that applications' secrets are read from; empty disables secrets")
 	flag.DurationVar(&secretRefresh, "secret-refresh-interval", time.Hour, "How often each secret is re-read from the store, so rotated values reach the Pods")
+	flag.StringVar(&databaseImage, "database-image", "", "PostgreSQL image, pinned by digest, that applications' databases run; empty disables databases")
+	flag.StringVar(&databaseObjectStore, "database-object-store", "", "Barman Cloud ObjectStore, in every tenant namespace, that databases are backed up to")
+	flag.StringVar(&databaseBackupSchedule, "database-backup-schedule", "0 0 2 * * *", "When each database takes a base backup, as a six-field cron with seconds first; WAL is archived continuously")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -63,6 +67,7 @@ func main() {
 	must(clientgoscheme.AddToScheme(scheme))
 	must(platform.AddToScheme(scheme))
 	must(gatewayv1.Install(scheme))
+	must(cnpgv1.AddToScheme(scheme))
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme: scheme, Metrics: metricsOpts, HealthProbeBindAddress: probes,
 		LeaderElection: leader, LeaderElectionID: "aegis." + platform.GroupName,
@@ -97,6 +102,15 @@ func main() {
 	}
 	secrets := controller.SecretsConfig{Store: secretStore, RefreshInterval: secretRefresh, Available: externalSecrets && secretStore != ""}
 	ctrl.Log.Info("checked for the External Secrets Operator", "externalSecretsServed", externalSecrets, "secretsAvailable", secrets.Available, "store", secretStore, "refreshInterval", secretRefresh)
+	// And databases: they need CloudNativePG, an image and a backup store.
+	cnpg, err := controller.DatabasesServed(mgr.GetRESTMapper())
+	must(err)
+	if databaseImage != "" && !strings.Contains(databaseImage, "@sha256:") {
+		must(fmt.Errorf("--database-image must be pinned by digest, got %q", databaseImage))
+	}
+	databases := controller.DatabaseConfig{Image: databaseImage, ObjectStore: databaseObjectStore, BackupSchedule: databaseBackupSchedule,
+		Available: cnpg && databaseImage != "" && databaseObjectStore != ""}
+	ctrl.Log.Info("checked for CloudNativePG", "clustersServed", cnpg, "databasesAvailable", databases.Available, "image", databaseImage, "objectStore", databaseObjectStore, "backupSchedule", databaseBackupSchedule)
 	must((&controller.ApplicationReconciler{
 		Client:            mgr.GetClient(),
 		Scheme:            scheme,
@@ -104,6 +118,7 @@ func main() {
 		RolloutsAvailable: rollouts,
 		Exposure:          exposure,
 		Secrets:           secrets,
+		Databases:         databases,
 	}).SetupWithManager(mgr))
 	// Registered with controller-runtime's registry, next to its reconcile and
 	// work queue metrics, and served on the same endpoint.

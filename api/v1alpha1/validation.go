@@ -5,6 +5,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"regexp"
 	"strings"
 )
 
@@ -16,22 +17,7 @@ func (a *PlatformApplication) Default() {
 		n := int32(1)
 		a.Spec.Replicas = &n
 	}
-	if a.Spec.Resources.Requests == nil {
-		a.Spec.Resources.Requests = corev1.ResourceList{}
-	}
-	if a.Spec.Resources.Limits == nil {
-		a.Spec.Resources.Limits = corev1.ResourceList{}
-	}
-	for k, v := range map[corev1.ResourceName]string{corev1.ResourceCPU: "100m", corev1.ResourceMemory: "64Mi"} {
-		if _, ok := a.Spec.Resources.Requests[k]; !ok {
-			a.Spec.Resources.Requests[k] = resource.MustParse(v)
-		}
-	}
-	for k, v := range map[corev1.ResourceName]string{corev1.ResourceCPU: "500m", corev1.ResourceMemory: "128Mi"} {
-		if _, ok := a.Spec.Resources.Limits[k]; !ok {
-			a.Spec.Resources.Limits[k] = resource.MustParse(v)
-		}
-	}
+	defaultResources(&a.Spec.Resources, "100m", "64Mi", "500m", "128Mi")
 	if s := a.Spec.Autoscaling; s != nil {
 		if s.MinReplicas == 0 {
 			s.MinReplicas = 1
@@ -42,6 +28,33 @@ func (a *PlatformApplication) Default() {
 	}
 	if a.Spec.Rollout != nil && a.Spec.Rollout.Strategy == "" {
 		a.Spec.Rollout.Strategy = RolloutStrategyRollingUpdate
+	}
+	if d := a.Spec.Database; d != nil {
+		if d.Instances == 0 {
+			d.Instances = 1
+		}
+		defaultResources(&d.Resources, "100m", "256Mi", "1", "512Mi")
+	}
+}
+
+// defaultResources fills in the CPU and memory requests and limits r does
+// not set.
+func defaultResources(r *corev1.ResourceRequirements, cpuRequest, memoryRequest, cpuLimit, memoryLimit string) {
+	if r.Requests == nil {
+		r.Requests = corev1.ResourceList{}
+	}
+	if r.Limits == nil {
+		r.Limits = corev1.ResourceList{}
+	}
+	for k, v := range map[corev1.ResourceName]string{corev1.ResourceCPU: cpuRequest, corev1.ResourceMemory: memoryRequest} {
+		if _, ok := r.Requests[k]; !ok {
+			r.Requests[k] = resource.MustParse(v)
+		}
+	}
+	for k, v := range map[corev1.ResourceName]string{corev1.ResourceCPU: cpuLimit, corev1.ResourceMemory: memoryLimit} {
+		if _, ok := r.Limits[k]; !ok {
+			r.Limits[k] = resource.MustParse(v)
+		}
 	}
 }
 
@@ -73,23 +86,8 @@ func (a *PlatformApplication) Validate() error {
 	if a.Spec.Replicas == nil || *a.Spec.Replicas < 0 || *a.Spec.Replicas > 100 {
 		return fmt.Errorf("replicas must be between 0 and 100")
 	}
-	if len(a.Spec.Resources.Claims) > 0 {
-		return fmt.Errorf("resource claims are not supported")
-	}
-	for _, values := range []corev1.ResourceList{a.Spec.Resources.Requests, a.Spec.Resources.Limits} {
-		for k, v := range values {
-			if k != corev1.ResourceCPU && k != corev1.ResourceMemory {
-				return fmt.Errorf("unsupported resource %s", k)
-			}
-			if v.Sign() <= 0 {
-				return fmt.Errorf("%s must be positive", k)
-			}
-		}
-	}
-	for k, req := range a.Spec.Resources.Requests {
-		if limit, ok := a.Spec.Resources.Limits[k]; ok && req.Cmp(limit) > 0 {
-			return fmt.Errorf("%s request exceeds limit", k)
-		}
+	if err := validateResources(a.Spec.Resources, ""); err != nil {
+		return err
 	}
 	if s := a.Spec.Autoscaling; s != nil {
 		if s.MinReplicas < 1 || s.MinReplicas > 100 || s.MaxReplicas < 1 || s.MaxReplicas > 100 {
@@ -105,11 +103,91 @@ func (a *PlatformApplication) Validate() error {
 	if err := validateSecrets(a.Spec.Secrets); err != nil {
 		return err
 	}
+	if err := a.validateDatabase(); err != nil {
+		return err
+	}
 	if a.Spec.Rollout != nil {
 		return a.Spec.Rollout.validate()
 	}
 	return nil
 }
+
+// validateResources accepts CPU and memory only, positive, with no request
+// above its limit. prefix names the field in errors.
+func validateResources(r corev1.ResourceRequirements, prefix string) error {
+	if len(r.Claims) > 0 {
+		return fmt.Errorf("%sresource claims are not supported", prefix)
+	}
+	for _, values := range []corev1.ResourceList{r.Requests, r.Limits} {
+		for k, v := range values {
+			if k != corev1.ResourceCPU && k != corev1.ResourceMemory {
+				return fmt.Errorf("%sunsupported resource %s", prefix, k)
+			}
+			if v.Sign() <= 0 {
+				return fmt.Errorf("%s%s must be positive", prefix, k)
+			}
+		}
+	}
+	for k, req := range r.Requests {
+		if limit, ok := r.Limits[k]; ok && req.Cmp(limit) > 0 {
+			return fmt.Errorf("%s%s request exceeds limit", prefix, k)
+		}
+	}
+	return nil
+}
+
+// DatabaseMountDir is where an application's database connection files are
+// mounted. A secret cannot be called "database", so the two never meet.
+const DatabaseMountDir = SecretMountDir + "database/"
+
+// maxDatabaseAppName keeps the CloudNativePG Cluster name, <name>-db, within
+// CloudNativePG's 50 characters.
+const maxDatabaseAppName = 47
+
+// validateDatabase repeats the CRD's database rules, except the ones that
+// compare with the previous version, which only the API server can check.
+func (a *PlatformApplication) validateDatabase() error {
+	d := a.Spec.Database
+	if d == nil {
+		return nil
+	}
+	if len(a.Name) > maxDatabaseAppName || a.Name[0] < 'a' || a.Name[0] > 'z' {
+		return fmt.Errorf("with a database, the name must start with a letter and be at most %d characters", maxDatabaseAppName)
+	}
+	for _, s := range a.Spec.Secrets {
+		if s.Name == "database" {
+			return fmt.Errorf(`a secret cannot be called "database" when the application has a database`)
+		}
+	}
+	size, err := resource.ParseQuantity(d.Storage)
+	if err != nil || size.Cmp(resource.MustParse("1Gi")) < 0 || size.Cmp(resource.MustParse("100Gi")) > 0 {
+		return fmt.Errorf("database.storage must be a quantity from 1Gi to 100Gi")
+	}
+	if d.Instances < 1 || d.Instances > 3 {
+		return fmt.Errorf("database.instances must be between 1 and 3")
+	}
+	if err := validateResources(d.Resources, "database.resources: "); err != nil {
+		return err
+	}
+	if m := d.Migrations; m != nil {
+		if len(m.Command) < 1 || len(m.Command) > 20 {
+			return fmt.Errorf("database.migrations.command must have between 1 and 20 items")
+		}
+		for _, arg := range m.Command {
+			if len(arg) > 1024 {
+				return fmt.Errorf("database.migrations.command items must be at most 1024 characters")
+			}
+		}
+	}
+	if r := d.Restore; r != nil {
+		if len(r.Backup) > 56 || !backupName.MatchString(r.Backup) {
+			return fmt.Errorf("database.restore.backup must be a backup name: lower-case letters, digits and hyphens, starting with a letter, at most 56 characters")
+		}
+	}
+	return nil
+}
+
+var backupName = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
 
 // SecretMountDir is where an application's secret is mounted.
 const SecretMountDir = "/var/run/secrets/aegis/"

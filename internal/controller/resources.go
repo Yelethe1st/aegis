@@ -51,17 +51,19 @@ func podTemplate(app *platform.PlatformApplication) corev1.PodTemplateSpec {
 // configurePod sets the fields Aegis owns on the Pod spec of either
 // workload kind.
 func configurePod(pod *corev1.PodSpec, app *platform.PlatformApplication) {
-	hardenPod(pod, len(app.Spec.Secrets) > 0)
+	hardenPod(pod, len(app.Spec.Secrets) > 0 || app.Spec.Database != nil)
 	// The application's own identity (ADR 0016). Its token is not mounted:
 	// nothing in the Pod calls the Kubernetes API.
 	pod.ServiceAccountName = app.Name
+	pod.InitContainers = migrationContainers(app)
 	pod.Containers = []corev1.Container{appContainer(app)}
-	pod.Volumes = secretVolumes(app)
+	pod.Volumes = append(secretVolumes(app), databaseVolumes(app)...)
 }
 
 // hardenPod sets the Pod-level fields of the Pod Security "restricted"
 // profile Aegis enforces on every workload. With secrets, the fsGroup lets
-// the application's user, and only it, read the mounted files.
+// the application's user, and only it, read the mounted files (secrets and
+// database connection files).
 func hardenPod(pod *corev1.PodSpec, secrets bool) {
 	pod.AutomountServiceAccountToken = ptr.To(false)
 	pod.SecurityContext = &corev1.PodSecurityContext{
@@ -111,7 +113,7 @@ func appContainer(app *platform.PlatformApplication) corev1.Container {
 		// Service endpoints stop routing to it before the container gets
 		// SIGTERM. The kubelet's sleep action needs no binary in the image.
 		Lifecycle:    &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: preStopSleepSeconds}}},
-		VolumeMounts: secretMounts(app),
+		VolumeMounts: append(secretMounts(app), databaseMounts(app)...),
 	}
 }
 

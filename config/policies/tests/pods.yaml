@@ -56,3 +56,45 @@ metadata:
 spec:
   containers:
     - {name: c0, image: 'ghcr.io/yelethe1st/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f'}
+---
+# A CloudNativePG database Pod (ADR 0021): the operator's image in the
+# bootstrap init container, the Barman Cloud sidecar, and PostgreSQL, each
+# at its pinned digest.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: database-instance
+  namespace: team-payments
+spec:
+  initContainers:
+    - {name: bootstrap-controller, image: 'ghcr.io/cloudnative-pg/cloudnative-pg:1.30.2@sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913'}
+    - {name: plugin-barman-cloud, image: 'ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0', restartPolicy: Always}
+  containers:
+    - {name: postgres, image: 'ghcr.io/cloudnative-pg/postgresql:18.7-202611230809-minimal-trixie@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: database-other-digest
+  namespace: team-orders
+spec:
+  containers:
+    - {name: postgres, image: 'ghcr.io/cloudnative-pg/postgresql@sha256:0000000000000000000000000000000000000000000000000000000000000000'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: database-tag-only
+  namespace: team-payments
+spec:
+  containers:
+    - {name: postgres, image: 'ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie'}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: database-unlisted-image
+  namespace: team-orders
+spec:
+  containers:
+    - {name: pgbouncer, image: 'ghcr.io/cloudnative-pg/pgbouncer@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc'}

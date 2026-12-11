@@ -90,7 +90,10 @@ saves; the platform team sees cost per tenant and per application through OpenCo
 ([cost](docs/cost.md)), and each tenant reads its own namespace's metrics and cost
 through a tenant-scoped Prometheus API ([tenant metrics](docs/tenant-metrics.md)). Trivy Operator rescans running workloads, and each
 tenant reads the vulnerability, configuration and exposed-secret reports for
-its own namespace ([scanning](docs/scanning.md)). Submit declarations through your reviewed
+its own namespace ([scanning](docs/scanning.md)). An application can ask for its own
+PostgreSQL database, run by CloudNativePG, migrated before it starts and backed up
+continuously to its tenant's bucket; restoring one is a Git change
+([databases](docs/databases.md)). Submit declarations through your reviewed
 GitOps workflow; the supplied local setup uses `kubectl apply --validate=strict`.
 To try the complete local Git-to-cluster path, run `make gitops-up` after
 `make local-up`, then follow the [GitOps workflow](gitops/README.md). The local fixture
@@ -131,6 +134,8 @@ make test-scanning            # Kind e2e: reports per tenant, a planted secret n
 make tenant-metrics-up        # tenant-scoped Prometheus API in Kind (after monitoring-up, cost-up, scaling-up)
 make test-tenant-metrics      # Kind e2e: each tenant reads only its own series and cost; assistant history
 make test-assistant           # Kind e2e: aegisctl mcp as an AI assistant, read-only and tenant-scoped
+make data-up                  # CloudNativePG, its Barman Cloud plugin and a per-tenant RustFS bucket in Kind
+make test-data                # Kind e2e: migrations, verified TLS, isolation, backup and measured restore
 make local-down               # deletes the entire aegis Kind cluster
 ```
 

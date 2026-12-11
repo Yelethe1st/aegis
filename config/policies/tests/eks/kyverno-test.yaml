@@ -39,6 +39,7 @@ results:
     kind: Pod
     resources:
       - team-payments/ghcr-pinned
+      - team-payments/database-instance
     result: pass
   - isValidatingPolicy: true
     policy: aegis-pod-images
@@ -48,4 +49,7 @@ results:
       - team-orders/ghcr-with-lab-init
       - team-payments/unpinned-init
       - team-orders/unpinned-sidecar
+      - team-orders/database-other-digest
+      - team-payments/database-tag-only
+      - team-orders/database-unlisted-image
     result: fail

@@ -11,6 +11,9 @@ const (
 	ReasonInvalidSpec     = "InvalidSpec"
 	ReasonReconcileFailed = "ReconcileFailed"
 	ReasonRolloutFailed   = "RolloutFailed"
+	// ReasonDatabaseNotReady: the application's database is being created,
+	// restored or repaired by CloudNativePG (ADR 0021).
+	ReasonDatabaseNotReady = "DatabaseNotReady"
 )
 
 // Event reasons and actions the controller records in events.k8s.io/v1

@@ -1,0 +1,73 @@
+# Data validation: 11 December 2026
+
+## Environment
+
+- macOS arm64, Docker 28.5.1, Kind 0.31.0, Kubernetes 1.35.0, Calico, two
+  nodes sharing one Docker VM of 11 vCPUs and about 12GiB.
+- A fresh lab: `make local-up data-up`, then `make data-up` again to check
+  that rerunning it is safe.
+- CloudNativePG 1.30.2, Barman Cloud plugin 0.16.0, PostgreSQL 18.7, RustFS
+  1.0.7, cert-manager 1.21.3.
+- No cloud resources were used.
+
+Decisions: [ADR 0021](adr/0021-application-databases.md).
+
+## Passed
+
+| Check | Result |
+| --- | --- |
+| `make test-data` | 6 of 6 specs, 6 minutes |
+| `make test-isolation` | 9 of 9 specs, including the new storage quota and the database RBAC in both tenants |
+| `make test-policies` | 40 of 40, including a database Pod admitted at the pinned digests and three that are denied: another digest, a tag only, an unlisted image |
+| `make test` | The database envtest specs: the Cluster and backup schedule Aegis writes, against CloudNativePG's CRDs; connection files and the migration init container; readiness; no update on a rerun; refusals to remove a database, shrink it, add a restore later, or take over a foreign Cluster; `Validate()` agreeing with the CRD |
+| `make manifests` | 149 resources valid, the backup store and ObjectStores included |
+| `make security-check` | The new `notes` sample image: 0 High or Critical findings |
+| `scripts/data/verify-images.sh` | The pinned operator and PostgreSQL digests carry CloudNativePG's Cosign signatures |
+
+The e2e checks:
+
+| Check | Result |
+| --- | --- |
+| New database and application | Ready in 41 seconds; the migration init container completed before the application started |
+| Application's connection | TLS 1.3, the server's certificate and host name verified against the mounted CA (`verify-full`); only `ca.crt` mounted from the CA Secret |
+| Database Pods | Restricted namespace, non-root (UID 26), read-only root filesystems, no privilege escalation, all capabilities dropped |
+| Quota | The volume counted: 1Gi and 1 PersistentVolumeClaim in team-payments |
+| Rerun | The Cluster's generation unchanged across the controller's resync; no "Updated Cluster" Event |
+| Network | team-payments' own Pod connects to its database; team-orders' Pod times out |
+| RBAC | The developer reads the database and its backups, cannot write Clusters, ScheduledBackups, Backups or ObjectStores, and cannot read the credentials |
+| Backup store | team-orders' key lists and writes its own bucket; listing and writing team-payments' are denied |
+| Restore to a point in time | Exactly the 50 notes written before the target time |
+| Restore to the end of the archive | A gap-free prefix of what was written, including the WAL after the base backup |
+| Restored archives | Each restored database archives under its own new name |
+
+## Recovery measurements
+
+Notes were written every half second until the application and its database
+were deleted. Then two applications were declared that restore from the
+deleted one's archive, at the same time.
+
+| Measure | Value |
+| --- | --- |
+| Restore to a point in time (declared to Ready) | 1 minute 11 seconds |
+| Restore to the end of the archive (declared to Ready) | 2 minutes 2 seconds |
+| Data lost at deletion (RPO) | 7 of 113 notes: the last 4 seconds of writes |
+
+`archive_timeout` (60 seconds) bounds the loss on a database that is
+written to; this run lost much less, and why was not measured. One run on
+a two-node lab is not a service-level objective.
+
+## Issues found and fixed
+
+- The isolation suite required each tenant to have no network policy
+  except `tenant-isolation`. It now accepts the platform's database
+  policies, which admit no other tenant.
+- CloudNativePG's CRD defaults the plugin's `enabled` and `isWALArchiver`
+  fields. Aegis now writes both, so the stored Cluster matches what it
+  writes.
+
+## Not validated
+
+- More than one instance and failover.
+- S3, its encryption and workload identity on EKS.
+- Growing a volume: Kind's storage class cannot expand.
+- Database metrics and alerts.

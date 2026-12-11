@@ -5,6 +5,7 @@ import (
 	"time"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
+	cnpgv1 "github.com/cloudnative-pg/api/pkg/api/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
@@ -44,6 +45,13 @@ func (r *ApplicationReconciler) finalize(ctx context.Context, app *platform.Plat
 	}
 	if r.Exposure.Available {
 		owned = append(owned, &gatewayv1.HTTPRoute{})
+	}
+	if r.Databases.Available {
+		// Deleting the Cluster deletes its volumes. The backups stay in the
+		// tenant's store for its retention period (ADR 0021).
+		owned = append(owned,
+			&cnpgv1.ScheduledBackup{ObjectMeta: metav1.ObjectMeta{Name: databaseClusterName(app)}},
+			&cnpgv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: databaseClusterName(app)}})
 	}
 	pending := false
 	if r.Secrets.Available {
@@ -112,6 +120,10 @@ func kindOf(obj client.Object) string {
 		return "HorizontalPodAutoscaler"
 	case *gatewayv1.HTTPRoute:
 		return "HTTPRoute"
+	case *cnpgv1.Cluster:
+		return "Cluster"
+	case *cnpgv1.ScheduledBackup:
+		return "ScheduledBackup"
 	}
 	return obj.GetObjectKind().GroupVersionKind().Kind
 }

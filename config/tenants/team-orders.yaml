@@ -18,6 +18,10 @@ spec:
     pods: '20'
     services: '10'
     count/platformapplications.platform.aegishq.dev: '10'
+    # Databases' volumes (ADR 0021): two 1Gi three-instance databases, or
+    # one larger one.
+    requests.storage: 10Gi
+    persistentvolumeclaims: '6'
 ---
 apiVersion: v1
 kind: LimitRange
@@ -76,6 +80,29 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
 ---
+# Applications' databases (ADR 0021): CloudNativePG's operator reaches every
+# Pod of a database (instances, backup and recovery jobs) on the instance
+# manager's status port and PostgreSQL's, as its documentation requires. The
+# tenant's own Pods already reach them through tenant-isolation; other
+# tenants still cannot. The lab adds the databases' egress to the API server
+# and the backup store (scripts/data-up.sh), which depends on the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: database, namespace: team-orders}
+spec:
+  podSelector:
+    matchExpressions: [{key: cnpg.io/cluster, operator: Exists}]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: cnpg-system}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: cloudnative-pg}
+      ports:
+        - {protocol: TCP, port: 8000}
+        - {protocol: TCP, port: 5432}
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: developer, namespace: team-orders}
@@ -116,6 +143,17 @@ rules:
   # unreadable: only the application's Pods mount them.
   - apiGroups: [external-secrets.io]
     resources: [externalsecrets, secretstores]
+    verbs: [get, list, watch]
+  # Read-only: Aegis writes the database and its backup schedule from
+  # spec.database, CloudNativePG the backups, and the platform the backup
+  # store (ADR 0021). A tenant that could write a Cluster could restore
+  # from, or archive to, any path its store's key reaches, or run any
+  # image as PostgreSQL.
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters, backups, scheduledbackups]
+    verbs: [get, list, watch]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
     verbs: [get, list, watch]
   # Current CPU and memory use, from metrics-server.
   - apiGroups: [metrics.k8s.io]
@@ -169,6 +207,10 @@ rules:
   - apiGroups: [metrics.k8s.io]
     resources: [pods]
     verbs: [get, list]
+  # Database status and backups (ADR 0021).
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters, backups, scheduledbackups]
+    verbs: [get, list, watch]
   # Usage history, through the tenant-scoped Prometheus API (ADR 0020).
   - apiGroups: ['']
     resources: [namespaces/metrics]

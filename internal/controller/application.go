@@ -8,6 +8,7 @@ import (
 	"time"
 
 	platform "github.com/Yelethe1st/aegis/api/v1alpha1"
+	cnpgv1 "github.com/cloudnative-pg/api/pkg/api/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
@@ -43,6 +44,10 @@ type ApplicationReconciler struct {
 	// tenant's secret store; without it, secrets are reported as unavailable
 	// and ExternalSecrets are not watched.
 	Secrets SecretsConfig
+	// Databases configures how applications' databases are run and backed
+	// up; without it, databases are reported as unavailable and
+	// CloudNativePG's kinds are not watched.
+	Databases DatabaseConfig
 }
 
 // +kubebuilder:rbac:groups=platform.aegishq.dev,resources=platformapplications,verbs=get;list;watch;update;patch
@@ -55,6 +60,7 @@ type ApplicationReconciler struct {
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=external-secrets.io,resources=externalsecrets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=postgresql.cnpg.io,resources=clusters;scheduledbackups,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;update;patch
 
 func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -90,6 +96,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	if len(desired.Spec.Secrets) > 0 && !r.Secrets.Available {
 		return ctrl.Result{}, r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed,
 			"Secrets need the External Secrets Operator (externalsecrets.external-secrets.io) and a tenant secret store configured on the Aegis controller (--secret-store), which this cluster does not have"), 0)
+	}
+	if desired.Spec.Database != nil && !r.Databases.Available {
+		return ctrl.Result{}, r.setStatus(ctx, &app, notReady(platform.ReasonReconcileFailed,
+			"A database needs CloudNativePG (clusters.postgresql.cnpg.io) and a database image and backup store configured on the Aegis controller (--database-image, --database-object-store), which this cluster does not have"), 0)
 	}
 
 	// One workload runs the application: a Deployment for a rolling update,
@@ -129,6 +139,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	if err == nil {
 		secretsReady, secretsOK, err = r.reconcileSecrets(ctx, &app, desired)
 	}
+	databaseReady, databaseOK := readiness{}, true
+	if err == nil {
+		databaseReady, databaseOK, err = r.reconcileDatabase(ctx, &app, desired)
+	}
 	if err == nil {
 		err = r.ensureOwned(ctx, &app, workload, kind, mutate)
 	}
@@ -154,6 +168,10 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		// A secret that is missing or unreadable explains why the Pods do not
 		// start better than the workload's replica counts do.
 		ready = secretsReady
+	} else if !databaseOK {
+		// So does a database that is still being created or restored: the
+		// Pods wait for its connection files.
+		ready = databaseReady
 	}
 	if route != nil && ready.status == metav1.ConditionTrue {
 		// Serving in the cluster is not enough: the Gateway must also route
@@ -241,6 +259,27 @@ func (r *ApplicationReconciler) reconcileExposure(ctx context.Context, app, desi
 	return route, r.ensureOwned(ctx, app, route, "HTTPRoute", func() error { mutateHTTPRoute(route, desired, r.Exposure); return nil })
 }
 
+// reconcileDatabase keeps the application's CloudNativePG Cluster and its
+// backup schedule. ok is false while the database does not serve; r then
+// says why. There is nothing to remove: the API refuses to drop a database
+// from an application, and deleting the application deletes it.
+func (r *ApplicationReconciler) reconcileDatabase(ctx context.Context, app, desired *platform.PlatformApplication) (ready readiness, ok bool, err error) {
+	if desired.Spec.Database == nil {
+		return readiness{}, true, nil
+	}
+	name := databaseClusterName(app)
+	cluster := &cnpgv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: app.Namespace}}
+	if err := r.ensureOwned(ctx, app, cluster, "Cluster", func() error { mutateCluster(cluster, desired, r.Databases); return nil }); err != nil {
+		return readiness{}, false, err
+	}
+	sb := &cnpgv1.ScheduledBackup{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: app.Namespace}}
+	if err := r.ensureOwned(ctx, app, sb, "ScheduledBackup", func() error { mutateScheduledBackup(sb, desired, r.Databases); return nil }); err != nil {
+		return readiness{}, false, err
+	}
+	ready, ok = clusterReadiness(cluster)
+	return ready, ok, nil
+}
+
 // reconcileSecrets keeps an ExternalSecret for each of the application's
 // secrets and removes the ones Aegis created for secrets no longer listed.
 // ok is false while any secret is not yet synced; r then says why.
@@ -302,6 +341,9 @@ func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 	if r.Secrets.Available {
 		b = b.Owns(newExternalSecret("", ""))
+	}
+	if r.Databases.Available {
+		b = b.Owns(&cnpgv1.Cluster{}).Owns(&cnpgv1.ScheduledBackup{})
 	}
 	return b.Complete(r)
 }

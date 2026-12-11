@@ -1,6 +1,7 @@
 # Backstop for the application policy: the same image rules for every Pod in
 # a tenant namespace, whoever creates it (the ReplicaSets Aegis generates,
-# test probes, or an administrator). labRegistries works as in
+# CloudNativePG, test probes, or an administrator), plus CloudNativePG's
+# pinned images for databases. labRegistries works as in
 # application-images.yaml and must stay the first variable.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
@@ -35,10 +36,25 @@ spec:
       expression: variables.refs.filter(r, !isImage(r))
     - name: external
       expression: variables.refs.filter(r, isImage(r) && !(image(r).registry() in variables.labRegistries))
+    # CloudNativePG's operator (its bootstrap init container), PostgreSQL and
+    # Barman Cloud sidecar images run in tenants' database Pods (ADR 0021).
+    # Only these exact digests, the ones deploy/data/release.env pins, are
+    # admitted; scripts/data/verify-images.sh checks the signed ones' Cosign
+    # signatures. config/data/images_test.go keeps the three in step.
+    - name: platformImages
+      expression: >-
+        {
+        'ghcr.io/cloudnative-pg/cloudnative-pg': 'sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913',
+        'ghcr.io/cloudnative-pg/postgresql': 'sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc',
+        'ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar': 'sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0'
+        }
     - name: unapproved
       expression: >-
         variables.external.filter(r,
-          !(image(r).registry() == 'ghcr.io' && image(r).repository().startsWith('yelethe1st/')))
+          !(image(r).registry() == 'ghcr.io' && image(r).repository().startsWith('yelethe1st/')) &&
+          !(image(r).containsDigest() &&
+            (image(r).registry() + '/' + image(r).repository()) in variables.platformImages &&
+            variables.platformImages[image(r).registry() + '/' + image(r).repository()] == image(r).digest()))
     - name: undigested
       expression: variables.external.filter(r, !image(r).containsDigest())
   validations:
@@ -46,7 +62,7 @@ spec:
       messageExpression: "'invalid image references: ' + variables.invalid.join(', ')"
       reason: Invalid
     - expression: size(variables.unapproved) == 0
-      messageExpression: "'images not from an approved registry (ghcr.io/yelethe1st/' + variables.labRegistries.map(r, ', ' + r + '/').join('') + '): ' + variables.unapproved.join(', ')"
+      messageExpression: "'images not from an approved registry (ghcr.io/yelethe1st/' + variables.labRegistries.map(r, ', ' + r + '/').join('') + ') or a pinned platform image: ' + variables.unapproved.join(', ')"
       reason: Forbidden
     - expression: size(variables.undigested) == 0
       messageExpression: "'images must be pinned by digest (@sha256:...): ' + variables.undigested.join(', ')"
