@@ -357,7 +357,7 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 		report("team-orders' key", "lists and writes its own bucket; listing and writing team-payments' are denied")
 	})
 
-	It("scrapes the database's metrics, and alerts while WAL archiving fails", func() {
+	It("scrapes the database's metrics, closed to other tenants", func() {
 		series := fmt.Sprintf(`{namespace=%q, application=%q}`, ns, app)
 		By("scraping the instance through the platform's PodMonitor, labelled with its tenant and application")
 		Eventually(values("cnpg_collector_up" + series)).WithTimeout(3 * time.Minute).WithPolling(10 * time.Second).Should(Equal([]string{"1"}))
@@ -385,51 +385,6 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 		Expect(res.Err()).NotTo(HaveOccurred(), "the tenant's own Pod could not reach the exporter: %s", res.Stderr)
 		res = probe(other, "deny", "http://"+ip+":9187/metrics")
 		Expect(res.Err()).NotTo(HaveOccurred(), "team-orders reached team-payments' database exporter: %s", res.Stderr)
-
-		By("stopping the backup store while notes are written")
-		base := portForward(app)
-		stop := make(chan struct{})
-		done := make(chan struct{})
-		go func() {
-			defer GinkgoRecover()
-			defer close(done)
-			for i := 0; ; i++ {
-				select {
-				case <-stop:
-					return
-				case <-time.After(2 * time.Second):
-				}
-				_, _ = post(base, fmt.Sprintf("archive-%04d", i))
-			}
-		}()
-		DeferCleanup(func() {
-			kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=1")
-			kubectl("-n", "aegis-backups", "rollout", "status", "deployment/rustfs", "--timeout=180s")
-		})
-		kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=0")
-		start := time.Now()
-		alert := "AegisDatabaseWALArchivingFailing " + ns + "/" + app
-		// The archive command hangs on a store that does not answer, and
-		// PostgreSQL records no failure for about 25 minutes (measured), so
-		// the rule's second half applies: a segment waiting (one is due at
-		// least every 60s while anything is written) and nothing archived
-		// for 5 minutes, seen after a scrape (30s), the exporter's cache
-		// (30s) and a rule evaluation (30s).
-		Eventually(alertStates).WithTimeout(9 * time.Minute).WithPolling(10 * time.Second).Should(HaveKeyWithValue(alert, "pending"))
-		pending := time.Since(start)
-		Eventually(alertStates).WithTimeout(7 * time.Minute).WithPolling(10 * time.Second).Should(HaveKeyWithValue(alert, "firing"))
-		firing := time.Since(start)
-
-		By("starting the store again, and seeing the alert resolve once a segment is archived")
-		kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=1")
-		kubectl("-n", "aegis-backups", "rollout", "status", "deployment/rustfs", "--timeout=180s")
-		restored := time.Now()
-		Eventually(alertStates).WithTimeout(6 * time.Minute).WithPolling(10 * time.Second).ShouldNot(HaveKey(alert))
-		resolved := time.Since(restored)
-		close(stop)
-		<-done
-		report("WAL archiving alert", fmt.Sprintf("pending after %s, firing after %s (for: 5m), resolved %s after the store was back",
-			pending.Round(time.Second), firing.Round(time.Second), resolved.Round(time.Second)))
 	})
 
 	It("restores to a point in time and to the end of the archive, measuring recovery", func() {
@@ -522,6 +477,56 @@ if echo probe | rc pipe lab/backups-team-payments/e2e-probe >/dev/null 2>&1; the
 		report("restore to a point in time (RTO)", took[pitr].Round(time.Second).String()+", exactly the "+strconv.FormatInt(first.Count, 10)+" notes before the target")
 		report("restore to the end of the archive (RTO)", took[restored].Round(time.Second).String())
 		report("data lost at deletion (RPO)", fmt.Sprintf("%d of %d notes, the last %s of writes (archive_timeout 60s)", lost, last.ID, window.Round(time.Second)))
+	})
+
+	// Last, so the archive backlog an outage leaves cannot reach into the
+	// restores above. It uses the restored database, which archives under
+	// its own name and is not restored from.
+	It("alerts while WAL archiving fails, and resolves once the store is back", func() {
+		By("stopping the backup store while notes are written")
+		base := portForward(restored)
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer GinkgoRecover()
+			defer close(done)
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				case <-time.After(2 * time.Second):
+				}
+				_, _ = post(base, fmt.Sprintf("archive-%04d", i))
+			}
+		}()
+		DeferCleanup(func() {
+			kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=1")
+			kubectl("-n", "aegis-backups", "rollout", "status", "deployment/rustfs", "--timeout=180s")
+		})
+		kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=0")
+		start := time.Now()
+		alert := "AegisDatabaseWALArchivingFailing " + ns + "/" + restored
+		// The archive command hangs on a store that does not answer, and
+		// PostgreSQL records no failure for about 25 minutes (measured), so
+		// the rule's second half applies: a segment waiting (one is due at
+		// least every 60s while anything is written) and nothing archived
+		// for 5 minutes, seen after a scrape (30s), the exporter's cache
+		// (30s) and a rule evaluation (30s).
+		Eventually(alertStates).WithTimeout(9 * time.Minute).WithPolling(10 * time.Second).Should(HaveKeyWithValue(alert, "pending"))
+		pending := time.Since(start)
+		Eventually(alertStates).WithTimeout(7 * time.Minute).WithPolling(10 * time.Second).Should(HaveKeyWithValue(alert, "firing"))
+		firing := time.Since(start)
+
+		By("starting the store again, and seeing the alert resolve once a segment is archived")
+		kubectl("-n", "aegis-backups", "scale", "deployment/rustfs", "--replicas=1")
+		kubectl("-n", "aegis-backups", "rollout", "status", "deployment/rustfs", "--timeout=180s")
+		restored := time.Now()
+		Eventually(alertStates).WithTimeout(6 * time.Minute).WithPolling(10 * time.Second).ShouldNot(HaveKey(alert))
+		resolved := time.Since(restored)
+		close(stop)
+		<-done
+		report("WAL archiving alert", fmt.Sprintf("pending after %s, firing after %s (for: 5m), resolved %s after the store was back",
+			pending.Round(time.Second), firing.Round(time.Second), resolved.Round(time.Second)))
 	})
 })
 

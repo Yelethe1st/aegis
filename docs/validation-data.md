@@ -18,7 +18,7 @@ Decisions: [ADR 0021](adr/0021-application-databases.md).
 
 | Check | Result |
 | --- | --- |
-| `make test-data` | 7 of 7 specs, 19 minutes (6 minutes before the alert exercise) |
+| `make test-data` | 8 of 8 specs, 18 minutes (6 minutes before the alert exercise) |
 | `make test-isolation` | 9 of 9 specs, including the new storage quota and the database RBAC in both tenants; run again after the metrics port was opened to the platform Prometheus |
 | `make test-policies` | 40 of 40, including a database Pod admitted at the pinned digests and three that are denied: another digest, a tag only, an unlisted image |
 | `make test` | The database envtest specs: the Cluster and backup schedule Aegis writes, against CloudNativePG's CRDs; connection files and the migration init container; readiness; no update on a rerun; refusals to remove a database, shrink it, add a restore later, or take over a foreign Cluster; `Validate()` agreeing with the CRD |
@@ -39,12 +39,12 @@ The e2e checks:
 | Network | team-payments' own Pod connects to its database; team-orders' Pod times out |
 | RBAC | The developer reads the database and its backups, cannot write Clusters, ScheduledBackups, Backups or ObjectStores, and cannot read the credentials |
 | Backup store | team-orders' key lists and writes its own bucket; listing and writing team-payments' are denied |
-| Restore to a point in time | Exactly the notes written before the target time: 50, and 403 in the later run, whose earlier specs write more |
+| Restore to a point in time | Exactly the 50 notes written before the target time |
 | Restore to the end of the archive | A gap-free prefix of what was written, including the WAL after the base backup |
 | Restored archives | Each restored database archives under its own new name |
 | Metrics | The instance scraped through the platform's PodMonitor; every series carries the Pod's own namespace and the application; the plugin's last backup time reported after the first backup; no database alert active in a healthy lab |
 | Metrics port | team-payments' own Pod connects to the exporter on 9187; team-orders' Pod times out |
-| WAL archiving alert | With the backup store stopped and notes written every 2 seconds: pending after 5 minutes 45 seconds, firing after 10 minutes 51 seconds (`for: 5m`), resolved 1 minute 1 second after the store was back |
+| WAL archiving alert | With the backup store stopped and notes written every 2 seconds: pending after 5 minutes 4 seconds, firing after 10 minutes 8 seconds (`for: 5m`), resolved 51 seconds after the store was back. It runs last, on a restored database: in CI, run before the restores, the backlog it left kept the point-in-time restore from reaching its target |
 
 ## Recovery measurements
 
@@ -54,9 +54,9 @@ deleted one's archive, at the same time.
 
 | Measure | First run | With the alert exercise |
 | --- | --- | --- |
-| Restore to a point in time (declared to Ready) | 1 minute 11 seconds | 2 minutes 20 seconds |
-| Restore to the end of the archive (declared to Ready) | 2 minutes 2 seconds | 2 minutes 15 seconds |
-| Data lost at deletion (RPO) | 7 of 113 notes: the last 4 seconds of writes | 25 of 466 notes: the last 13 seconds |
+| Restore to a point in time (declared to Ready) | 1 minute 11 seconds | 1 minute 22 seconds |
+| Restore to the end of the archive (declared to Ready) | 2 minutes 2 seconds | 2 minutes 23 seconds |
+| Data lost at deletion (RPO) | 7 of 113 notes: the last 4 seconds of writes | 40 of 113 notes: the last 20 seconds |
 
 `archive_timeout` (60 seconds) bounds the loss on a database that is
 written to; this run lost much less, and why was not measured. One run on
