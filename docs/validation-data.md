@@ -44,7 +44,7 @@ The e2e checks:
 | Restored archives | Each restored database archives under its own new name |
 | Metrics | The instance scraped through the platform's PodMonitor; every series carries the Pod's own namespace and the application; the plugin's last backup time reported after the first backup; no database alert active in a healthy lab |
 | Metrics port | team-payments' own Pod connects to the exporter on 9187; team-orders' Pod times out |
-| WAL archiving alert | With the backup store stopped and notes written every 2 seconds: pending after 5 minutes 4 seconds, firing after 10 minutes 8 seconds (`for: 5m`), resolved 51 seconds after the store was back. It runs last, on a restored database: in CI, run before the restores, the backlog it left kept the point-in-time restore from reaching its target |
+| WAL archiving alert | With the backup store stopped and notes written every 2 seconds: pending after 5 minutes 4 seconds, firing after 10 minutes 8 seconds (`for: 5m`), resolved 51 seconds after the store was back. It runs last, on a restored database: run just before the restores in CI, it was followed by a point-in-time restore that never reached its target, most likely because WAL from the outage was still waiting to be archived when the database was deleted (not confirmed) |
 
 ## Recovery measurements
 
