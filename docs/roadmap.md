@@ -28,6 +28,32 @@ do not establish production readiness. See [validation evidence](validation.md).
 | Developer experience | Cobra CLI: render, two-layer validate (canary settings included), read-only status with generation-aware readiness and Pod/Event (including Rollout) diagnostics, verified live as a tenant developer; shell completion; `aegisctl mcp`, an MCP server for AI assistants: read-only tools for applications, Pods, Events, redacted logs and usage against requests, and right-sizing proposed as validated, capped edits to the `PlatformApplication` file for review in Git, run as a per-tenant read-only `assistant` identity, with Kind e2e (ADR 0017); right-sizing from a usage history through the tenant-scoped Prometheus API (ADR 0020) | Opening the reviewed change as a pull request, templates, SSO and optional Backstage |
 | FinOps | OpenCost in the Kind lab (Aegis leads it for both projects, ADR 0003): cost per tenant and per application from the platform's namespace and application label, as promtool-tested recording rules and a Grafana dashboard, at fixed lab prices; API and Pods hardened and kept from tenants by RBAC and network policy; estimated monthly savings in `aegisctl mcp` right-sizing results; Kind e2e (ADR 0018). Tenants read their own cost series through the tenant-scoped Prometheus API (ADR 0020). No cloud resources created | AWS list prices on EKS, spot and billed costs (CUR) with IAM, a tenant cost dashboard, budgets and teardown verification |
 | Advanced operations | Retained backlog | ApplicationSet/multi-cluster, upgrade/drift exercises and runtime/eBPF tooling |
+## Next tasks
+
+In order. Each task is done when its evidence exists, as for the areas above.
+The first group lowers the load on developers; the second on the engineers
+who install, upgrade and run Aegis itself, including across many clusters
+and in regulated environments, where most of the remaining gaps are.
+
+| # | Task | Gap it closes | Done when | Needs |
+| --- | --- | --- | --- | --- |
+| 1 | Update the MCP Go SDK to 1.9.0 (Dependabot PR #20) | ADR 0017's pinned-SDK deviation | Merged after 14 December 2026 (two-week rule), `make test-assistant` passes, deviation removed | — |
+| 2 | Quantify the abstraction | The reduction in cognitive load is asserted, not measured | A table in the README, kept current by a test: per feature, the lines a developer writes against the objects and fields Aegis generates and maintains | — |
+| 3 | Helm chart | No one-command install for adopters | A chart for the CRD, controller, RBAC and optional add-on integrations; Kind e2e installs Aegis from it; chart published and signed with each release | — |
+| 4 | Upgrade test | Upgrades of Aegis itself are not exercised | Kind e2e moves a running platform from one release to the next with tenants under load, measuring request failures (target: none) and reconciles | 3 |
+| 5 | Noisy-neighbour experiment | Tenancy evidence stops at access and quota checks | One tenant saturates CPU, memory and database connections; the other tenant's latency and errors measured against a quiet baseline | — |
+| 6 | `v1beta1` API with a conversion webhook | `v1alpha1` gives adopters no stability promise | Both versions served, stored objects migrated, envtest round-trips every field, upgrade test (4) covers the switch | 4 |
+| 7 | Database follow-ups | ADR 0021 limitations | CloudNativePG `Pooler`, credential rotation, a major-version upgrade path and a database dashboard, each with e2e evidence | — |
+| 8 | Service-level objectives | Alerts exist, objectives do not | SLOs with error budgets for the control plane (reconcile latency, availability) and per application (success rate), multi-window burn-rate alerts, promtool-tested | — |
+| 9 | EKS apply | Everything runs in Kind; the Terraform has never been applied | Plan and apply in an AWS account, Aegis and its add-ons installed, the e2e suites run there, teardown and cost recorded | Approval to spend on AWS |
+| 10 | Audit trail | Who changed what is only in Git | Kubernetes API audit policy for platform and tenant resources, retained and queryable, joined to the Git commit that caused each change | 9 |
+| 11 | Change windows | Nothing stops a promotion during a freeze | A promotion gate that refuses changes to production outside allowed windows, with a recorded emergency override; tested in `make test-promotion` | — |
+| 12 | Fleet management | One cluster per environment, managed one at a time | Argo CD ApplicationSets across clusters; a platform upgrade rolled out cluster by cluster with a halt on failure | 3, 4, 9 |
+| 13 | Cross-region recovery | Backups and restores stay in one region | Database archives copied to a second region; a regional restore measured for recovery time and data loss | 9 |
+| 14 | Air-gapped install | Installation assumes internet access | Images, charts and signatures mirrored to a private registry; install and signature checks pass with egress blocked | 3 |
+
+Open decision: whether the tenant Prometheus API requires a dedicated token
+audience (ADR 0020).
 
 Delivery order: local lifecycle, tenant boundaries and local GitOps → hosted delivery and
 supply chain → AWS foundations → observability and incident exercise → progressive
