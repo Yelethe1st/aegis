@@ -31,8 +31,10 @@ do not establish production readiness. See [validation evidence](validation.md).
 ## Next tasks
 
 In order. Each task is done when its evidence exists, as for the areas above.
-The first tasks lower the load on developers, the resiliency tasks (9 to 12)
-cover failures from a Pod to a whole cluster, and the rest concern the
+The first tasks lower the load on developers, the observability tasks (9 to
+12, and 18) give clients and tenants monitoring out of the box, the
+resiliency tasks (13 to 16) cover failures from a Pod to a whole cluster,
+and the rest concern the
 engineers who install, upgrade and run Aegis itself, including across many
 clusters and regions and in regulated environments, where most of the
 remaining gaps are.
@@ -47,16 +49,21 @@ remaining gaps are.
 | 6 | `v1beta1` API with a conversion webhook | `v1alpha1` gives adopters no stability promise | Both versions served, stored objects migrated, envtest round-trips every field, upgrade test (4) covers the switch | 4 |
 | 7 | Database follow-ups | ADR 0021 limitations | CloudNativePG `Pooler`, credential rotation, a major-version upgrade path and a database dashboard, each with e2e evidence | — |
 | 8 | Service-level objectives | Alerts exist, objectives do not | SLOs with error budgets for the control plane (reconcile latency, availability) and per application (success rate), multi-window burn-rate alerts, promtool-tested | — |
-| 9 | Disruption budgets and zone spread for applications | Only the controller has a PodDisruptionBudget (EKS overlay); applications get none and no topology spread | Aegis generates a PodDisruptionBudget and zone and node topology spread from `replicas`; Kind e2e drains a node under load with no failed requests | — |
-| 10 | Failure exercises in Kind | Recovery evidence stops at Pod and database restores | A node lost, the API server restarted and a database primary killed with `instances: 2`, each measured for recovery time and failed requests, in a repeatable e2e suite | 9 |
-| 11 | Cluster rebuild drill | Rebuilding a lost cluster from Git and backups has never been run | Delete the cluster, rebuild it from Git, the bootstrap scripts and the database archives, and record the platform's own recovery time and data loss | — |
-| 12 | Disaster recovery and business continuity plan | No written objectives or procedures beyond per-alert runbooks | A document with recovery time and data loss objectives per tier, the procedure per failure scope (Pod, node, cluster, region), the external dependencies (registries, Sigstore, the backup store) and their fallbacks; the rebuild drill (11) scheduled in CI | 11 |
-| 13 | EKS apply | Everything runs in Kind; the Terraform has never been applied | Plan and apply in an AWS account, Aegis and its add-ons installed, the e2e suites run there, teardown and cost recorded | Approval to spend on AWS |
-| 14 | Audit trail | Who changed what is only in Git | Kubernetes API audit policy for platform and tenant resources, retained and queryable, joined to the Git commit that caused each change | 13 |
-| 15 | Change windows | Nothing stops a promotion during a freeze | A promotion gate that refuses changes to production outside allowed windows, with a recorded emergency override; tested in `make test-promotion` | — |
-| 16 | Fleet management | One cluster per environment, managed one at a time | Argo CD ApplicationSets across clusters; a platform upgrade rolled out cluster by cluster with a halt on failure | 3, 4, 13 |
-| 17 | Cross-region recovery | Backups and restores stay in one region | Database archives copied to a second region; a regional restore measured for recovery time and data loss | 13 |
-| 18 | Air-gapped install | Installation assumes internet access | Images, charts and signatures mirrored to a private registry; install and signature checks pass with egress blocked | 3 |
+| 9 | Observability bundle | Rules and dashboards are kustomize directories in this repository, not something a client or another product can install and extend | All recording rules, alerts and dashboards packaged as a versioned monitoring mixin, released and signed with Aegis; the Kind lab installs it from the release; `make test-alerts` runs against the built bundle | — |
+| 10 | Golden signals for every application | Request rate, errors and latency are scraped only for canaries with analysis; tenants have no dashboard (ADR 0018 deviation) | Every application's request rate, errors and latency collected without per-application setup; a per-tenant dashboard of its applications, databases and cost, readable only by that tenant; the ADR 0018 deviation removed | — |
+| 11 | Logs and traces | Metrics only | An OpenTelemetry Collector with Loki for logs and Tempo for traces, each tenant reading only its own; secret values never in collected logs; a two-tenant isolation test | — |
+| 12 | Alert routing | Alertmanager is off; alerts are read from Prometheus's API | Alertmanager routes each tenant's alerts to that tenant's receiver and platform alerts to the platform team; e2e shows an alert reaches only its own team | — |
+| 13 | Disruption budgets and zone spread for applications | Only the controller has a PodDisruptionBudget (EKS overlay); applications get none and no topology spread | Aegis generates a PodDisruptionBudget and zone and node topology spread from `replicas`; Kind e2e drains a node under load with no failed requests | — |
+| 14 | Failure exercises in Kind | Recovery evidence stops at Pod and database restores | A node lost, the API server restarted and a database primary killed with `instances: 2`, each measured for recovery time and failed requests, in a repeatable e2e suite | 13 |
+| 15 | Cluster rebuild drill | Rebuilding a lost cluster from Git and backups has never been run | Delete the cluster, rebuild it from Git, the bootstrap scripts and the database archives, and record the platform's own recovery time and data loss | — |
+| 16 | Disaster recovery and business continuity plan | No written objectives or procedures beyond per-alert runbooks | A document with recovery time and data loss objectives per tier, the procedure per failure scope (Pod, node, cluster, region), the external dependencies (registries, Sigstore, the backup store) and their fallbacks; the rebuild drill (15) scheduled in CI | 15 |
+| 17 | EKS apply | Everything runs in Kind; the Terraform has never been applied | Plan and apply in an AWS account, Aegis and its add-ons installed, the e2e suites run there, teardown and cost recorded | Approval to spend on AWS |
+| 18 | Production monitoring storage | One Prometheus replica with one day's retention, in Kind only | Highly available Prometheus with long-term storage (Thanos or Mimir) on EKS; retention and a lost-replica exercise measured | 17 |
+| 19 | Audit trail | Who changed what is only in Git | Kubernetes API audit policy for platform and tenant resources, retained and queryable, joined to the Git commit that caused each change | 17 |
+| 20 | Change windows | Nothing stops a promotion during a freeze | A promotion gate that refuses changes to production outside allowed windows, with a recorded emergency override; tested in `make test-promotion` | — |
+| 21 | Fleet management | One cluster per environment, managed one at a time | Argo CD ApplicationSets across clusters; a platform upgrade rolled out cluster by cluster with a halt on failure | 3, 4, 17 |
+| 22 | Cross-region recovery | Backups and restores stay in one region | Database archives copied to a second region; a regional restore measured for recovery time and data loss | 17 |
+| 23 | Air-gapped install | Installation assumes internet access | Images, charts and signatures mirrored to a private registry; install and signature checks pass with egress blocked | 3 |
 
 Open decision: whether the tenant Prometheus API requires a dedicated token
 audience (ADR 0020).
