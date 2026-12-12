@@ -6,7 +6,10 @@ allocated CPU and memory, which is the larger of its request and its use,
 and prices it at its node's hourly price. Aegis already knows who owns each
 Pod:
 - the namespace is the tenant;
-- the `platform.aegishq.dev/application` label names the application.
+- the `platform.aegishq.dev/application` label names the application;
+- the `platform.aegishq.dev/database` label names the application a
+  database's Pods belong to ([databases](databases.md)), so an
+  application's cost includes its database.
 
 So cost needs no configuration per application
 ([ADR 0018](adr/0018-cost-attribution.md)).

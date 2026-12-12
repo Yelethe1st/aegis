@@ -62,7 +62,7 @@ install and adds GPU cost.
    | --- | --- |
    | `pod:aegis_cost_dollars_per_hour:sum` | Each Pod's allocated CPU and memory at its node's prices |
    | `namespace:aegis_cost_dollars_per_hour:sum` | Per tenant |
-   | `namespace_application:aegis_cost_dollars_per_hour:sum` | Per application, by the application label |
+   | `namespace_application:aegis_cost_dollars_per_hour:sum` | Per application, by the application label, plus its database's Pods by the `platform.aegishq.dev/database` label (ADR 0021) |
    | `cluster:aegis_node_cost_dollars_per_hour:sum` | The nodes' whole price |
    | `cluster:aegis_idle_cost_dollars_per_hour:sum` | What no Pod is allocated |
 

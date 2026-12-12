@@ -27,17 +27,25 @@ spec:
         - record: namespace:aegis_cost_dollars_per_hour:sum
           expr: sum by (namespace) (pod:aegis_cost_dollars_per_hour:sum)
         # Per application: the controller labels every Pod it runs with
-        # platform.aegishq.dev/application.
+        # platform.aegishq.dev/application, and its database's Pods (instances,
+        # backup and recovery jobs) with platform.aegishq.dev/database, a
+        # separate key so the application's Service never selects them
+        # (ADR 0021). Both count towards the application.
         - record: namespace_application:aegis_cost_dollars_per_hour:sum
           expr: |
             sum by (namespace, application) (
               pod:aegis_cost_dollars_per_hour:sum
                 * on (namespace, pod) group_left (application)
-              label_replace(
-                max by (namespace, pod, label_platform_aegishq_dev_application) (
-                  kube_pod_labels{job="opencost", label_platform_aegishq_dev_application!=""}
-                ),
-                "application", "$1", "label_platform_aegishq_dev_application", "(.+)"
+              max by (namespace, pod, application) (
+                label_replace(
+                  kube_pod_labels{job="opencost", label_platform_aegishq_dev_application!=""},
+                  "application", "$1", "label_platform_aegishq_dev_application", "(.+)"
+                )
+                  or
+                label_replace(
+                  kube_pod_labels{job="opencost", label_platform_aegishq_dev_application="", label_platform_aegishq_dev_database!=""},
+                  "application", "$1", "label_platform_aegishq_dev_database", "(.+)"
+                )
               )
             )
         # The nodes' whole price, and what no Pod is allocated (idle).

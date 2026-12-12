@@ -51,6 +51,14 @@ whole Docker VM's 11 vCPUs.
 
 ## Issues found and fixed
 
+- **An application's cost left out its database** (found 12 December
+  2026). Database Pods carry `platform.aegishq.dev/database`, not the application label
+  the per-application rule matched (ADR 0021), so only the tenant's total
+  included them. The rule now counts both; promtool covers a database Pod.
+  Checked in the lab with `make cost-up` and a `notes` application with a
+  database: its cost was its Pod's $0.00076 per hour plus its database's
+  $0.00492, $0.00568 in all, where before it would have been the $0.00076
+  alone; the tenant's total equals the sum of its applications.
 - **The kubelet ServiceMonitor was never selected.** kube-prometheus-stack
   labels it `part-of: kube-prometheus-stack` and ignores an added
   `part-of` label. The lab Prometheus's selector now admits that value.
