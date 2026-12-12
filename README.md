@@ -61,7 +61,10 @@ curl http://localhost:8080
 ```
 
 Expect `Hello from Aegis`. The workload exposes TCP 8080, runs as UID and GID 10001,
-and requires no writable filesystem. To render a declaration for review:
+and requires no writable filesystem. To render a declaration for review
+(`./bin/aegisctl` is built by `make build`; from v0.3.0 each release also
+publishes signed binaries for Linux, macOS and Windows, see
+[docs/install.md](docs/install.md)):
 
 ```sh
 ./bin/aegisctl render --name payments --namespace team-payments \

@@ -40,6 +40,9 @@ jobs:
       - run: make test-promotion
       # promtool unit tests for the controller's alert rules.
       - run: make test-alerts
+      # The aegisctl release build for every OS and architecture, so a broken
+      # GoReleaser config fails here rather than on a release tag.
+      - run: make cli-snapshot
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -199,3 +202,64 @@ jobs:
               --predicate-type https://cyclonedx.org/bom >/dev/null
           done
           { echo "Verified $REPO@$INDEX"; echo "- linux/amd64: $AMD64"; echo "- linux/arm64: $ARM64"; } | tee -a "$GITHUB_STEP_SUMMARY"
+  # Publish aegisctl for release tags only, after every other job passed:
+  # GoReleaser builds it for Linux, macOS and Windows on amd64 and arm64 and
+  # adds the archives, their SBOMs and checksums.txt to the tag's release,
+  # with a keyless Cosign signature of checksums.txt. Each archive also gets
+  # SLSA build provenance. The job then downloads what was published and
+  # verifies it as docs/install.md tells users to.
+  release-cli:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [verify, security, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: release-cli-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # add the files to the tag's release
+      id-token: write # Sigstore keyless signing (Fulcio) and attestations
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # GoReleaser reads the tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make security-tools
+      - run: ./scripts/release/install-goreleaser.sh
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Build, sign and publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PATH="$PWD/bin:$PATH" ./bin/goreleaser release --clean
+      - name: Attest SLSA build provenance for each archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            .local/dist/aegisctl_*.tar.gz
+            .local/dist/aegisctl_*.zip
+      # Fail the release unless a user could verify what was published, bound
+      # to this repository and workflow.
+      - name: Verify the published files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          dir=$(mktemp -d)
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern 'aegisctl_*' --pattern 'checksums.txt*'
+          cd "$dir"
+          cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          sha256sum --check --strict checksums.txt
+          for archive in aegisctl_*.tar.gz aegisctl_*.zip; do
+            gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yaml" >/dev/null
+          done
+          tar -xzf aegisctl_*_linux_amd64.tar.gz aegisctl
+          ./aegisctl --version | grep -Fx "aegisctl version $TAG"
+          { echo "Verified aegisctl $TAG:"; ls -1 aegisctl_*; } | tee -a "$GITHUB_STEP_SUMMARY"

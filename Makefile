@@ -12,7 +12,7 @@ LOCALBIN = $(CURDIR)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Kind e2e specs (test/e2e) run against the kind-aegis cluster from make local-up.
 E2E = PATH="$(LOCALBIN):$$PATH" go test -tags=e2e -count=1 -timeout=30m ./test/e2e/ -v -ginkgo.v
-.PHONY: generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning tenant-metrics-up test-tenant-metrics data-up test-data test-assistant infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
+.PHONY: cli-snapshot generate schemas kubeconform test-policies test-promotion policy-tools test-alerts monitoring-tools monitoring-up test-observability delivery-up test-delivery update-test-crds scaling-up test-scaling gateway-up test-gateway secrets-up test-secrets cost-up test-cost scanning-up test-scanning tenant-metrics-up test-tenant-metrics data-up test-data test-assistant infra-tools infra-check test setup-envtest test-e2e test-lifecycle build fmt vet manifests install local-up local-down tools test-isolation gitops-up gitops-publish test-gitops security-tools security-check test-security
 
 generate:
 	$(CONTROLLER_GEN) object crd:crdVersions=v1 rbac:roleName=aegis-controller paths=./... \
@@ -234,6 +234,14 @@ gitops-up:
 # Publish the local fixture's committed HEAD to the in-cluster Git server.
 gitops-publish:
 	go run ./hack/gitops-fixture publish
+
+# aegisctl release binaries (.goreleaser.yaml): every OS and architecture,
+# with checksums and SBOMs, unsigned and unpublished. CI runs it on every
+# push; release tags publish the same build, signed (release-cli job).
+cli-snapshot: security-tools
+	./scripts/release/install-goreleaser.sh
+	PATH="$(CURDIR)/bin:$$PATH" ./bin/goreleaser check
+	PATH="$(CURDIR)/bin:$$PATH" ./bin/goreleaser release --snapshot --clean --skip=sign
 
 security-tools:
 	./scripts/security/install-trivy.sh

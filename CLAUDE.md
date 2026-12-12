@@ -56,7 +56,7 @@ repo as technical debt to fix, not choices to keep.
 | Workload hardening | Kubernetes docs: Pod Security Standards ("restricted" profile), Pod Security Admission, Configure a Security Context |
 | Multi-tenancy | Kubernetes docs: Multi-tenancy, RBAC, ResourceQuota, LimitRange, Network Policies; Calico docs (network policy, Kind quickstart); kube-rbac-proxy and prom-label-proxy READMEs (query-parameter rewrites, `-query-param-only`); ADR 0020 |
 | AI assistant (`aegisctl mcp`) | Model Context Protocol specification (tools, annotations, stdio transport); official MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`); Kubernetes docs: RBAC, TokenRequest (`kubectl create token`), Resource Metrics API; ADR 0017 |
-| aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. |
+| aegisctl CLI | Cobra (with pflag) is required: command layout, help, shell completion. client-go for read-only `status`. `validate` runs two layers: (1) strict YAML decoding plus the API types' shared `Validate()`, so CLI and controller rules can't drift; (2) kubeconform against the generated CRD JSON schema. Both must pass. Release binaries: GoReleaser docs (builds, archives, checksums, SBOMs, signing with Cosign). |
 | GitOps | Argo CD docs: Core install, Projects (AppProject), Automated Sync Policy (selfHeal, prune), Sync Options. One cluster per environment, promotion by reviewed commit (ADR 0010) |
 | Admission policy | Kyverno docs (ValidatingPolicy, CEL libraries, CLI `kyverno test`, releases/compatibility); Kubernetes docs: ValidatingAdmissionPolicy. Policies in `config/policies` (per-team signed admission in `config/tenants`; per-environment overlays in `config/overlays`), decisions in ADR 0008 and ADR 0009 |
 | Supply chain | Trivy docs (image scanning, secret scanning, SBOM); Trivy Operator docs (Helm install, vulnerability, config audit and exposed-secret reports, metrics, scan job settings); ADR 0019; CycloneDX spec; SLSA framework; Sigstore/cosign for signing |
@@ -152,5 +152,6 @@ make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)
 make infra-check       # Terraform fmt, validate, mocked tests, Trivy (no AWS account)
 make security-check    # Trivy gates and SBOMs
+make cli-snapshot      # aegisctl release archives for every OS/arch, unsigned (GoReleaser)
 make local-down
 ```

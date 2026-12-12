@@ -1,0 +1,66 @@
+# Builds and publishes the aegisctl release binaries with GoReleaser
+# (scripts/release/install-goreleaser.sh pins it). CI runs it on release tags,
+# after every other job passed, and as a snapshot on every push
+# (make cli-snapshot); see docs/install.md for how users verify what it
+# publishes.
+version: 2
+project_name: aegisctl
+dist: .local/dist
+
+builds:
+  - id: aegisctl
+    main: ./cmd/aegisctl
+    binary: aegisctl
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # The same version string as make build: the tag, with its "v"; a
+    # snapshot reports its snapshot version rather than the last tag.
+    ldflags:
+      - -s -w -X github.com/Yelethe1st/aegis/internal/cli.version={{ if .IsSnapshot }}{{ .Version }}{{ else }}{{ .Tag }}{{ end }}
+    # Reproducible: file times come from the commit, not the build.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: aegisctl
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# A CycloneDX SBOM per binary, with the Trivy the repository already pins for
+# its image SBOMs (make security-tools puts it in ./bin, which the make
+# targets put first on PATH); it reads the dependencies from the binary's Go
+# build info. GoReleaser runs it inside dist, hence the cache path.
+sboms:
+  - id: aegisctl
+    artifacts: binary
+    documents: ["{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}.cdx.json"]
+    cmd: trivy
+    args: ["rootfs", "--cache-dir", "../trivy-cache", "--skip-version-check", "--quiet", "--format", "cyclonedx", "--output", "$document", "$artifact"]
+
+# Keyless Cosign signature of the checksum file, which covers every archive
+# and SBOM: one signature to verify, bound to this repository's workflow.
+signs:
+  - id: checksums
+    artifacts: checksum
+    cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--yes", "--bundle=${signature}", "${artifact}"]
+    output: true
+
+release:
+  # Release notes are written by hand. GoReleaser adds the files to the
+  # tag's release and never replaces its notes.
+  mode: keep-existing
+  draft: false
+
+changelog:
+  disable: true
