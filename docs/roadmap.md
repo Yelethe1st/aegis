@@ -31,9 +31,11 @@ do not establish production readiness. See [validation evidence](validation.md).
 ## Next tasks
 
 In order. Each task is done when its evidence exists, as for the areas above.
-The first group lowers the load on developers; the second on the engineers
-who install, upgrade and run Aegis itself, including across many clusters
-and in regulated environments, where most of the remaining gaps are.
+The first tasks lower the load on developers, the resiliency tasks (9 to 12)
+cover failures from a Pod to a whole cluster, and the rest concern the
+engineers who install, upgrade and run Aegis itself, including across many
+clusters and regions and in regulated environments, where most of the
+remaining gaps are.
 
 | # | Task | Gap it closes | Done when | Needs |
 | --- | --- | --- | --- | --- |
@@ -45,12 +47,16 @@ and in regulated environments, where most of the remaining gaps are.
 | 6 | `v1beta1` API with a conversion webhook | `v1alpha1` gives adopters no stability promise | Both versions served, stored objects migrated, envtest round-trips every field, upgrade test (4) covers the switch | 4 |
 | 7 | Database follow-ups | ADR 0021 limitations | CloudNativePG `Pooler`, credential rotation, a major-version upgrade path and a database dashboard, each with e2e evidence | — |
 | 8 | Service-level objectives | Alerts exist, objectives do not | SLOs with error budgets for the control plane (reconcile latency, availability) and per application (success rate), multi-window burn-rate alerts, promtool-tested | — |
-| 9 | EKS apply | Everything runs in Kind; the Terraform has never been applied | Plan and apply in an AWS account, Aegis and its add-ons installed, the e2e suites run there, teardown and cost recorded | Approval to spend on AWS |
-| 10 | Audit trail | Who changed what is only in Git | Kubernetes API audit policy for platform and tenant resources, retained and queryable, joined to the Git commit that caused each change | 9 |
-| 11 | Change windows | Nothing stops a promotion during a freeze | A promotion gate that refuses changes to production outside allowed windows, with a recorded emergency override; tested in `make test-promotion` | — |
-| 12 | Fleet management | One cluster per environment, managed one at a time | Argo CD ApplicationSets across clusters; a platform upgrade rolled out cluster by cluster with a halt on failure | 3, 4, 9 |
-| 13 | Cross-region recovery | Backups and restores stay in one region | Database archives copied to a second region; a regional restore measured for recovery time and data loss | 9 |
-| 14 | Air-gapped install | Installation assumes internet access | Images, charts and signatures mirrored to a private registry; install and signature checks pass with egress blocked | 3 |
+| 9 | Disruption budgets and zone spread for applications | Only the controller has a PodDisruptionBudget (EKS overlay); applications get none and no topology spread | Aegis generates a PodDisruptionBudget and zone and node topology spread from `replicas`; Kind e2e drains a node under load with no failed requests | — |
+| 10 | Failure exercises in Kind | Recovery evidence stops at Pod and database restores | A node lost, the API server restarted and a database primary killed with `instances: 2`, each measured for recovery time and failed requests, in a repeatable e2e suite | 9 |
+| 11 | Cluster rebuild drill | Rebuilding a lost cluster from Git and backups has never been run | Delete the cluster, rebuild it from Git, the bootstrap scripts and the database archives, and record the platform's own recovery time and data loss | — |
+| 12 | Disaster recovery and business continuity plan | No written objectives or procedures beyond per-alert runbooks | A document with recovery time and data loss objectives per tier, the procedure per failure scope (Pod, node, cluster, region), the external dependencies (registries, Sigstore, the backup store) and their fallbacks; the rebuild drill (11) scheduled in CI | 11 |
+| 13 | EKS apply | Everything runs in Kind; the Terraform has never been applied | Plan and apply in an AWS account, Aegis and its add-ons installed, the e2e suites run there, teardown and cost recorded | Approval to spend on AWS |
+| 14 | Audit trail | Who changed what is only in Git | Kubernetes API audit policy for platform and tenant resources, retained and queryable, joined to the Git commit that caused each change | 13 |
+| 15 | Change windows | Nothing stops a promotion during a freeze | A promotion gate that refuses changes to production outside allowed windows, with a recorded emergency override; tested in `make test-promotion` | — |
+| 16 | Fleet management | One cluster per environment, managed one at a time | Argo CD ApplicationSets across clusters; a platform upgrade rolled out cluster by cluster with a halt on failure | 3, 4, 13 |
+| 17 | Cross-region recovery | Backups and restores stay in one region | Database archives copied to a second region; a regional restore measured for recovery time and data loss | 13 |
+| 18 | Air-gapped install | Installation assumes internet access | Images, charts and signatures mirrored to a private registry; install and signature checks pass with egress blocked | 3 |
 
 Open decision: whether the tenant Prometheus API requires a dedicated token
 audience (ADR 0020).
