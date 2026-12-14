@@ -40,6 +40,39 @@ image vulnerability gates, redacted secret checks and CycloneDX SBOMs; Kyverno
 admission policy that accepts only digest-pinned images from the project registry
 (or lab-built `aegis.local/` images) in tenant namespaces.
 
+## What a developer writes
+
+Each row is a `PlatformApplication` a developer writes
+([samples](internal/controller/testdata/abstraction)) against the objects
+the controller creates for it and keeps in sync. A unit test reconciles each
+sample with every add-on available and fails when this table no longer
+matches what the controller writes.
+
+<!-- abstraction:begin -->
+| A developer wants | They write | Aegis creates and keeps in sync | Lines Aegis writes | Of which security, probe and ownership settings |
+| --- | --- | --- | --- | --- |
+| An application | 7 lines | 3 objects: ServiceAccount, Deployment, Service | 99 (14×) | 33 |
+| Canary delivery with analysis | 16 lines | 3 objects: ServiceAccount, Rollout, Service | 138 (9×) | 33 |
+| Autoscaling | 13 lines | 4 objects: ServiceAccount, Deployment, Service, HorizontalPodAutoscaler | 127 (10×) | 39 |
+| HTTPS exposure | 9 lines | 4 objects: ServiceAccount, Deployment, Service, HTTPRoute | 133 (15×) | 39 |
+| A secret from the tenant's store | 9 lines | 4 objects: ServiceAccount, ExternalSecret, Deployment, Service | 135 (15×) | 41 |
+| A PostgreSQL database with migrations | 11 lines | 5 objects: ServiceAccount, Cluster, ScheduledBackup, Deployment, Service | 208 (19×) | 51 |
+| All of the above | 27 lines | 10 objects: ServiceAccount, ExternalSecret, Cluster, ScheduledBackup, Rollout, 3 Services, HorizontalPodAutoscaler, HTTPRoute | 375 (14×) | 82 |
+
+Once per tenant, the platform team also writes 261 lines for 13 objects
+(namespace, RBAC, quotas, network and admission policy; see
+[`config/tenants`](config/tenants)), which every application in the
+tenant shares and the table leaves out.
+<!-- abstraction:end -->
+
+Lines are YAML lines without blanks or comments, leaving out what the API
+server fills in and fields Aegis sets to the API's own defaults. They measure what a developer no longer writes, reviews
+and keeps consistent, not effort. The last column counts the settings
+behind the Pod Security "restricted" profile, health probes and garbage
+collection, which are easy to get wrong by hand. Add-ons expand some
+objects further (CloudNativePG turns a Cluster into Pods, Services and
+Secrets); only what Aegis writes is counted.
+
 ## Local quickstart
 
 Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.27.3+, Make, curl and

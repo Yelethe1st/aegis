@@ -1,0 +1,16 @@
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: orders
+  namespace: team-orders
+spec:
+  image: ghcr.io/yelethe1st/orders@sha256:4c2a9f1e8b7d6c5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a
+  replicas: 4
+  rollout:
+    strategy: Canary
+    canary:
+      steps:
+        - {weight: 25, pauseSeconds: 60}
+        - {weight: 50, pauseSeconds: 60}
+      analysis:
+        minSuccessPercent: 95
