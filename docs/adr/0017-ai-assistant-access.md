@@ -106,9 +106,6 @@ That does not fit Aegis:
   assistant would leak the others'. Resolved by ADR 0020: the platform's
   kube-rbac-proxy and prom-label-proxy endpoint, which the Kind e2e now
   uses for a right-sizing history.
-- **SDK v1.8.0, not v1.9.0.** v1.9.0 was released on 2026-11-30, less than
-  the project's two weeks before it was adopted. Dependabot proposes it once
-  its cooldown passes.
 
 ## Accepted limitations
 

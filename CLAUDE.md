@@ -112,8 +112,7 @@ without traffic routing are recorded in
 plain HTTP, the Vault image set over its chart's default, and the placeholder
 account and region in `config/secrets/eks` are recorded in
 [ADR 0016](docs/adr/0016-secrets-and-workload-identity.md). No admission cap on
-assistant-proposed changes and the MCP SDK pinned below its latest release are
-recorded in [ADR 0017](docs/adr/0017-ai-assistant-access.md). The lab's
+assistant-proposed changes is recorded in [ADR 0017](docs/adr/0017-ai-assistant-access.md). The lab's
 OpenCost prices, the absence of a tenant cost dashboard, the kubelet scrape's chart-default
 TLS settings and the per-node pull of digest-pinned images are recorded in
 [ADR 0018](docs/adr/0018-cost-attribution.md). The lab's scan of tenant

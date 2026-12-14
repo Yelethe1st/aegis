@@ -64,6 +64,15 @@ its own tenant and denied in the other; writes, Secrets, exec,
 port-forward and token requests denied; developers can mint its tokens in
 their own tenant only, and no other ServiceAccount's.
 
+## SDK update — 14 December 2026
+
+The MCP Go SDK moved from v1.8.0 to v1.9.0. Its behaviour changes were
+checked against `aegisctl mcp`: numbers in tool results decode as
+`json.Number` in the SDK client (the tests re-encode them as JSON, which is
+unchanged) and handler errors carry code `-32603` (nothing reads the code).
+`make test` and `make test-assistant` (3 specs) passed on the lab cluster;
+the right-sizing history spec runs in CI's cost shard.
+
 ## Issues found and fixed
 
 - **The SDK could not infer an output schema for `metav1.Condition`**,
