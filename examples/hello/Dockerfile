@@ -1,5 +1,5 @@
 # Cross-compiles for the target platform, as in the repository Dockerfile.
-FROM --platform=$BUILDPLATFORM golang:1.27.3@sha256:e519d3b0a5b285e5aa53ab9eef02bc6bbb9cb04608389b743a136a9ce75f0d1e AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 ARG TARGETOS TARGETARCH
 # Lab only: a nonempty FAULT builds a release whose greetings all fail with
 # 500, for the canary-abort exercise (test/e2e/delivery_test.go).

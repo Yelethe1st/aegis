@@ -75,7 +75,7 @@ Secrets); only what Aegis writes is counted.
 
 ## Local quickstart
 
-Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.27.3+, Make, curl and
+Prerequisites: Docker running, Kind v0.31.0+, kubectl, Go 1.27.5+, Make, curl and
 shasum. `make manifests` and the security targets also need Python 3. The local setup creates a two-node
 cluster named `aegis` with Calico VXLAN networking and Kyverno admission policy,
 exports its kubeconfig and builds two images.
