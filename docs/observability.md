@@ -38,6 +38,27 @@ runbooks in [controller alerts](runbooks/controller-alerts.md) and
 `make test-alerts` unit-tests each rule with promtool, including cases that
 must not fire. Change a threshold or duration only with its test.
 
+## Who is told
+
+Alertmanager sends each alert to the team it concerns
+([ADR 0023](adr/0023-alert-routing.md)):
+
+| Alert | Reaches |
+| --- | --- |
+| A tenant's warning (its `namespace` label is the tenant's) | That tenant |
+| A tenant's critical alert | That tenant and the platform team |
+| A platform alert, or one from a namespace with no tenant routes | The platform team |
+
+The platform's routing is in
+[`deploy/monitoring/values.yaml`](../deploy/monitoring/values.yaml). Each
+tenant's receiver is an `AlertmanagerConfig` named `tenant-alerts` in its
+namespace ([`config/alerting`](../config/alerting)), which the platform team
+writes at onboarding. Whatever it matches, the Prometheus Operator limits it
+to alerts from that namespace. To change where a tenant's alerts go, change
+its receiver in Git, with the URL in a Secret in its namespace (`urlSecret`).
+In the lab every receiver is a webhook to `alert-receiver`, which records
+what it was sent.
+
 ## Installing
 
 `config/prometheus` needs the Prometheus Operator's CRDs:
@@ -55,8 +76,8 @@ installed on EKS yet.
 
 ```sh
 make local-up
-make monitoring-up        # kube-prometheus-stack: operator, Prometheus, Grafana
-make test-observability   # about 10 minutes, including the incident exercise
+make monitoring-up        # kube-prometheus-stack: operator, Prometheus, Alertmanager, Grafana; alert routing
+make test-observability   # about 12 minutes, including the incident exercise and alert routing
 ```
 
 To look around:

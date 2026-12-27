@@ -65,7 +65,7 @@ repo as technical debt to fix, not choices to keep.
 | Identity and secrets | External Secrets Operator docs (multi-tenancy, security best practices, Vault and AWS Secrets Manager providers); HashiCorp Vault docs (Kubernetes auth method); EKS Pod Identity docs; Kubernetes docs: Secrets, ServiceAccounts, Projected volumes; ADR 0016 |
 | Data | CloudNativePG docs (Cluster, bootstrap and recovery, backup, security, networking); Barman Cloud plugin docs (ObjectStore, parameters, retention); PostgreSQL docs (continuous archiving and point-in-time recovery, `archive_timeout`, SSL `verify-full`); ADR 0021 |
 | Cost attribution | OpenCost docs (Helm install, Prometheus configuration, on-prem custom pricing, allocation API, exported metrics); Prometheus docs (recording rules, naming); ADR 0003 (Aegis leads OpenCost; Atlas reuses it); ADR 0018 |
-| Roadmap: observability | Prometheus Operator docs; OpenTelemetry docs; controller-runtime metrics |
+| Roadmap: observability | Prometheus Operator docs (including Alerting: Alertmanager, `AlertmanagerConfig`, matcher strategy); Alertmanager docs (routing tree, `continue`, receivers); OpenTelemetry docs; controller-runtime metrics; ADR 0023 |
 | Roadmap: progressive delivery | Argo Rollouts docs |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
 
@@ -123,7 +123,9 @@ acceptance of tokens without a dedicated audience and its single lab replica
 are recorded in [ADR 0020](docs/adr/0020-tenant-metrics.md). Database Pods
 running as CloudNativePG's UID 26, the unsigned Barman Cloud sidecar admitted
 by digest alone, and the lab's static backup keys are recorded in
-[ADR 0021](docs/adr/0021-application-databases.md).
+[ADR 0021](docs/adr/0021-application-databases.md). The lab's webhook-sink
+alert receivers and its single Alertmanager replica are recorded in
+[ADR 0023](docs/adr/0023-alert-routing.md).
 
 ## Commands
 
@@ -135,7 +137,7 @@ make local-up          # Kind cluster, Calico, controller, sample tenants
 make test-lifecycle    # Kind e2e (Ginkgo), before gitops-up
 make test-isolation    # two-tenant RBAC, network and quota tests
 make test-alerts       # promtool unit tests for config/prometheus rules
-make monitoring-up && make test-observability   # Prometheus, Grafana, incident exercise
+make monitoring-up && make test-observability   # Prometheus, Alertmanager, Grafana, incident exercise, alert routing
 make delivery-up && make test-delivery           # Argo Rollouts, canary promote/abort/revert
 make update-test-crds  # refresh the Rollout CRD envtest loads, after an Argo Rollouts bump
 make scaling-up && make test-scaling             # metrics-server, HPA, 10/50/100-app benchmark

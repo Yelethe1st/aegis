@@ -1,0 +1,22 @@
+# team-orders's alerts: the operator limits these routes to alerts labelled
+# namespace="team-orders", whatever they match, and sends critical ones on to
+# the platform team as well. Change the receiver through review in Git.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: tenant-alerts
+  namespace: team-orders
+spec:
+  route:
+    receiver: team
+    groupBy: [alertname, application, name]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+  receivers:
+    # Lab: the stand-in receiver. A real tenant points this at its own pager
+    # or chat, with the URL in a Secret in its namespace (urlSecret).
+    - name: team
+      webhookConfigs:
+        - url: http://alert-receiver.monitoring.svc:8080/team-orders
+          sendResolved: true

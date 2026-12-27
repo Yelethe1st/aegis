@@ -1,0 +1,13 @@
+# Alert routing for the lab (ADR 0022): each tenant's receiver, as an
+# AlertmanagerConfig in its namespace, and the stand-in receiver every route
+# delivers to. The platform's own routing is in deploy/monitoring/values.yaml.
+# Applied by make monitoring-up after the Prometheus Operator's CRDs exist.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: aegis
+resources:
+  - receiver.yaml
+  - team-payments.yaml
+  - team-orders.yaml

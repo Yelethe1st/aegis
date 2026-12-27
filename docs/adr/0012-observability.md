@@ -44,8 +44,8 @@ doesn't exist yet, so this is built and tested in the Kind lab first.
    repository's index, pins Helm itself by checksum, and installs only the
    operator, one Prometheus and Grafana. Prometheus selects only resources
    labelled `app.kubernetes.io/part-of: aegis` in `aegis-system`.
-   Alertmanager isn't installed: the e2e suite reads alert states from
-   Prometheus's API. This differs from Kyverno and Argo CD, which the lab
+   Alertmanager, added later, routes alerts to the team they concern
+   ([ADR 0023](0023-alert-routing.md)). This differs from Kyverno and Argo CD, which the lab
    installs from release manifests ([ADR 0008](0008-admission-policy.md)):
    kube-prometheus-stack is published only as a Helm chart.
 
@@ -70,5 +70,5 @@ doesn't exist yet, so this is built and tested in the Kind lab first.
   healthy, every dashboard query, and an incident exercise that stops the
   controller and measures how long `AegisControllerDown` takes to fire and to
   resolve ([validation](../validation-observability.md)).
-- No Alertmanager routing, logs (Loki) or traces (OpenTelemetry) yet, and
-  nothing is installed on EKS. Those are the next observability steps.
+- No logs (Loki) or traces (OpenTelemetry) yet, and nothing is installed on
+  EKS. Alert routing came with [ADR 0023](0023-alert-routing.md).

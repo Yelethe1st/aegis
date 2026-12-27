@@ -50,5 +50,21 @@ Issues found and fixed during validation:
   image, and the full-index fallback couldn't be imported into Kind.
   `scripts/kind-preload.sh` now pulls such images on each node instead.
 
-Not validated: Alertmanager routing and notifications, logs (Loki), traces
-(OpenTelemetry), SLO error budgets, and any of this on EKS.
+## Alert routing — 27 December 2026
+
+Alertmanager added to the running lab with `make monitoring-up`, then `make
+test-observability` (8 specs, 12 minutes) on Kubernetes 1.35.0
+([ADR 0023](adr/0023-alert-routing.md)):
+
+| Check | Result |
+| --- | --- |
+| `AegisControllerDown` (critical, platform) during the incident exercise | Reached the platform receiver 6m30s after the controller stopped, 31s after it fired; neither tenant was sent it |
+| A warning in `team-payments`, a critical alert in `team-orders`, a platform warning | Delivered 1m27s after the rules were applied: payments got its warning, orders its critical alert, the platform its warning and the orders copy |
+| Another 45 seconds | No receiver was sent anything else |
+| A `team-orders` route matching `namespace="team-payments"` | Sent nothing; the loaded configuration shows the operator added `namespace="team-orders"` to it, and `continue: true` and the namespace matcher on both tenants' routes |
+
+The incident exercise's other timings were unchanged: pending after 58s,
+firing after 5m59s, resolved 1m2s after the controller returned.
+
+Not validated: logs (Loki), traces (OpenTelemetry), SLO error budgets,
+delivery to a real pager or chat, and any of this on EKS.

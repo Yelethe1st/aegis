@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Installs Prometheus (via the Prometheus Operator) and Grafana into the Kind
-# lab with the pinned kube-prometheus-stack chart, then Aegis's ServiceMonitor,
-# alert rules and dashboard (config/prometheus). Lab only: every call names
-# the kind-aegis context. ADR 0012 records why the lab uses Helm here.
+# Installs Prometheus (via the Prometheus Operator), Alertmanager and Grafana
+# into the Kind lab with the pinned kube-prometheus-stack chart, then Aegis's
+# ServiceMonitor, alert rules and dashboard (config/prometheus) and alert
+# routing (config/alerting, ADR 0022). Lab only: every call names the
+# kind-aegis context. ADR 0012 records why the lab uses Helm here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$PWD/bin:$PATH"
@@ -42,6 +43,17 @@ for _ in $(seq 60); do
   sleep 2
 done
 k -n monitoring rollout status statefulset/prometheus-kube-prometheus-stack-prometheus --timeout=300s
+for _ in $(seq 60); do
+  k -n monitoring get statefulset/alertmanager-kube-prometheus-stack-alertmanager >/dev/null 2>&1 && break
+  sleep 2
+done
+k -n monitoring rollout status statefulset/alertmanager-kube-prometheus-stack-alertmanager --timeout=300s
 k apply --server-side --field-manager=aegis-bootstrap -k config/prometheus
+# The lab's stand-in alert receiver runs the probe image.
+docker build -q -t aegis.local/probe:dev -f examples/probe/Dockerfile . >/dev/null
+kind load docker-image --name aegis aegis.local/probe:dev
+k apply --server-side --field-manager=aegis-bootstrap -k config/alerting
+k -n monitoring rollout status deployment/alert-receiver --timeout=120s
 echo 'Ready. Grafana: kubectl --context kind-aegis -n monitoring port-forward service/kube-prometheus-stack-grafana 3000:80'
 echo 'Prometheus: kubectl --context kind-aegis -n monitoring port-forward service/prometheus-operated 9090'
+echo 'Alertmanager: kubectl --context kind-aegis -n monitoring port-forward service/alertmanager-operated 9093'

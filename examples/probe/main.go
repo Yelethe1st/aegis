@@ -1,8 +1,10 @@
-// probe is a disposable integration-test client, never part of a tenant workload.
+// probe is a disposable integration-test client, and the lab's stand-in
+// alert receiver, never part of a tenant workload.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -23,6 +26,11 @@ func run(args []string) error {
 		defer stop()
 		<-ctx.Done()
 		return nil
+	}
+	if len(args) == 2 && args[0] == "sink" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		return sink(ctx, args[1])
 	}
 	if len(args) == 3 && args[0] == "load" {
 		perSecond, err := strconv.Atoi(args[2])
@@ -35,7 +43,7 @@ func run(args []string) error {
 		return nil
 	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe tcp HOST:PORT | probe load TARGET [PER_SECOND]")
+		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe tcp HOST:PORT | probe load TARGET [PER_SECOND] | probe sink ADDRESS")
 	}
 	mode, target := args[0], args[1]
 	if mode == "load" {
@@ -159,6 +167,58 @@ func load(ctx context.Context, target string, perSecond int) {
 			}
 		}
 	}
+}
+
+// notification is what the sink keeps of each alert in an Alertmanager
+// webhook: its labels and whether it was firing or resolved.
+type notification struct {
+	Status string            `json:"status"`
+	Labels map[string]string `json:"labels"`
+}
+
+// sink serves as the lab's alert receivers: every receiver posts its
+// Alertmanager webhooks to /<receiver>, and GET /<receiver> lists the alerts
+// that receiver was sent, in order. It keeps them in memory only, so a
+// restart forgets them, and keeps at most 1000 per receiver.
+func sink(ctx context.Context, address string) error {
+	var mu sync.Mutex
+	received := map[string][]notification{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("POST /{receiver}", func(w http.ResponseWriter, r *http.Request) {
+		var msg struct {
+			Alerts []notification `json:"alerts"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&msg); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		kept := append(received[r.PathValue("receiver")], msg.Alerts...)
+		if len(kept) > 1000 {
+			kept = kept[len(kept)-1000:]
+		}
+		received[r.PathValue("receiver")] = kept
+	})
+	mux.HandleFunc("GET /{receiver}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		list := append([]notification{}, received[r.PathValue("receiver")]...)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(list)
+	})
+	server := &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdown)
+	}()
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
 
 func main() {

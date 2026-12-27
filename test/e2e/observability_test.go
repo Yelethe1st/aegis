@@ -25,6 +25,8 @@ var _ = Describe("Observability", Ordered, Label("observability"), func() {
 
 	BeforeAll(func() {
 		kubectl("-n", "monitoring", "rollout", "status", "statefulset/prometheus-kube-prometheus-stack-prometheus", "--timeout=120s")
+		kubectl("-n", "monitoring", "rollout", "status", "statefulset/alertmanager-kube-prometheus-stack-alertmanager", "--timeout=120s")
+		kubectl("-n", "monitoring", "rollout", "status", "deployment/alert-receiver", "--timeout=120s")
 		kubectl("-n", "aegis-system", "rollout", "status", "deployment/aegis-controller", "--timeout=120s")
 	})
 
@@ -171,6 +173,29 @@ spec: {image: aegis.local/does-not-exist:dev, port: 8080, replicas: 1}
 			kubectl("-n", "aegis-system", "rollout", "status", "deployment/aegis-controller", "--timeout=120s")
 		})
 
+		// The receiver keeps every alert it was sent; count only new ones.
+		seen := map[string]int{}
+		for _, r := range []string{"platform", "team-payments", "team-orders"} {
+			list, err := delivered(r)
+			Expect(err).NotTo(HaveOccurred())
+			seen[r] = len(list)
+		}
+		controllerDown := func(receiver string) func() ([]string, error) {
+			return func() ([]string, error) {
+				list, err := delivered(receiver)
+				if err != nil {
+					return nil, err
+				}
+				var states []string
+				for _, n := range list[seen[receiver]:] {
+					if n.Labels["alertname"] == "AegisControllerDown" {
+						states = append(states, n.Status)
+					}
+				}
+				return states, nil
+			}
+		}
+
 		By("stopping every controller replica")
 		start := time.Now()
 		kubectl("-n", "aegis-system", "scale", "deployment/aegis-controller", "--replicas=0")
@@ -180,6 +205,14 @@ spec: {image: aegis.local/does-not-exist:dev, port: 8080, replicas: 1}
 		Eventually(alertStates).WithTimeout(9 * time.Minute).WithPolling(10 * time.Second).
 			Should(HaveKeyWithValue("AegisControllerDown", "firing"))
 		firing := time.Since(start)
+
+		By("paging the platform team, and no tenant")
+		// group_wait (30s) after Alertmanager first hears of it.
+		Eventually(controllerDown("platform")).WithTimeout(3 * time.Minute).WithPolling(5 * time.Second).Should(ContainElement("firing"))
+		paged := time.Since(start)
+		for _, ns := range Tenants {
+			Expect(controllerDown(ns)()).To(BeEmpty(), ns+" was paged for the platform's alert")
+		}
 
 		By("restoring the controller")
 		restored := time.Now()
@@ -196,9 +229,132 @@ spec: {image: aegis.local/does-not-exist:dev, port: 8080, replicas: 1}
 			strings.Join([]string{
 				fmt.Sprintf("alert pending after %s", pending.Round(time.Second)),
 				fmt.Sprintf("alert firing after %s", firing.Round(time.Second)),
+				fmt.Sprintf("platform receiver paged after %s", paged.Round(time.Second)),
 				fmt.Sprintf("alert resolved %s after the controller was restored", resolved.Round(time.Second)),
 			}, "; "))
-		_, _ = fmt.Fprintf(GinkgoWriter, "incident exercise: pending %s, firing %s, resolved %s after restore\n",
-			pending.Round(time.Second), firing.Round(time.Second), resolved.Round(time.Second))
+		_, _ = fmt.Fprintf(GinkgoWriter, "incident exercise: pending %s, firing %s, paged %s, resolved %s after restore\n",
+			pending.Round(time.Second), firing.Round(time.Second), paged.Round(time.Second), resolved.Round(time.Second))
+	})
+
+	It("routes each tenant's alerts to that tenant only, and critical ones to the platform too", func() {
+		receivers := []string{"platform", "team-payments", "team-orders", "nosy"}
+		seen := map[string]int{}
+		for _, r := range receivers {
+			list, err := delivered(r)
+			Expect(err).NotTo(HaveOccurred())
+			seen[r] = len(list)
+		}
+		run := fmt.Sprint(time.Now().UnixNano())
+
+		By("adding a team-orders route that tries to take team-payments' alerts")
+		// A tenant's own AlertmanagerConfig, however it matches, sees only
+		// its own namespace's alerts: the operator adds the matcher.
+		nosy := `apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: e2e-nosy
+  namespace: team-orders
+  labels: {app.kubernetes.io/part-of: aegis}
+spec:
+  route:
+    receiver: nosy
+    matchers: [{name: namespace, value: team-payments}]
+  receivers:
+    - name: nosy
+      webhookConfigs: [{url: "http://alert-receiver.monitoring.svc:8080/nosy", sendResolved: true}]
+`
+		res, err := utils.KubectlStdin([]byte(nosy), "apply", "--validate=strict", "-f", "-")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Err()).NotTo(HaveOccurred())
+		DeferCleanup(func() {
+			kubectl("-n", "team-orders", "delete", "alertmanagerconfig", "e2e-nosy", "--ignore-not-found")
+		})
+		// The operator regenerates the configuration and the reloader loads it.
+		Eventually(func(g Gomega) {
+			routes, err := loadedRoutes()
+			g.Expect(err).NotTo(HaveOccurred())
+			for _, ns := range Tenants {
+				r, err := routeFor(routes, ns+"/tenant-alerts")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(r.Continue).To(BeTrue())
+				g.Expect(r.Matchers).To(ContainElement(`namespace="` + ns + `"`))
+			}
+			r, err := routeFor(routes, "nosy")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(r.Matchers).To(ContainElements(`namespace="team-payments"`, `namespace="team-orders"`))
+		}).WithTimeout(3 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+
+		By("firing a warning in team-payments, a critical alert in team-orders and a platform warning")
+		rule := fmt.Sprintf(`apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: e2e-routing
+  namespace: aegis-system
+  labels: {app.kubernetes.io/part-of: aegis}
+spec:
+  groups:
+    - name: e2e-routing
+      interval: 10s
+      rules:
+        - {alert: AegisE2ERouting, expr: vector(1), labels: {case: payments, namespace: team-payments, severity: warning, run: "%[1]s"}}
+        - {alert: AegisE2ERouting, expr: vector(1), labels: {case: orders, namespace: team-orders, severity: critical, run: "%[1]s"}}
+        - {alert: AegisE2ERouting, expr: vector(1), labels: {case: platform, severity: warning, run: "%[1]s"}}
+`, run)
+		start := time.Now()
+		res, err = utils.KubectlStdin([]byte(rule), "apply", "--validate=strict", "-f", "-")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Err()).NotTo(HaveOccurred())
+		DeferCleanup(func() {
+			kubectl("-n", "aegis-system", "delete", "prometheusrule", "e2e-routing", "--ignore-not-found")
+		})
+		cases := func(receiver string) ([]string, error) {
+			list, err := delivered(receiver)
+			if err != nil {
+				return nil, err
+			}
+			found := map[string]bool{}
+			for _, n := range list[seen[receiver]:] {
+				if n.Labels["alertname"] == "AegisE2ERouting" && n.Labels["run"] == run && n.Status == "firing" {
+					found[n.Labels["case"]] = true
+				}
+			}
+			var out []string
+			for c := range found {
+				out = append(out, c)
+			}
+			return out, nil
+		}
+		Eventually(func(g Gomega) {
+			for receiver, want := range map[string][]string{
+				"team-payments": {"payments"},
+				"team-orders":   {"orders"},
+				"platform":      {"orders", "platform"},
+			} {
+				got, err := cases(receiver)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(got).To(ConsistOf(want), receiver)
+			}
+		}).WithTimeout(4 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		routed := time.Since(start)
+
+		By("telling no one else, over another group_wait")
+		Consistently(func(g Gomega) {
+			for receiver, want := range map[string][]string{
+				"team-payments": {"payments"},
+				"team-orders":   {"orders"},
+				"platform":      {"orders", "platform"},
+				"nosy":          nil,
+			} {
+				got, err := cases(receiver)
+				g.Expect(err).NotTo(HaveOccurred())
+				if want == nil {
+					g.Expect(got).To(BeEmpty(), receiver)
+				} else {
+					g.Expect(got).To(ConsistOf(want), receiver)
+				}
+			}
+		}).WithTimeout(45 * time.Second).WithPolling(5 * time.Second).Should(Succeed())
+		AddReportEntry("alert routing", fmt.Sprintf("every receiver had its alerts %s after the rules were applied", routed.Round(time.Second)))
+		_, _ = fmt.Fprintf(GinkgoWriter, "alert routing: delivered %s after the rules were applied\n", routed.Round(time.Second))
 	})
 })

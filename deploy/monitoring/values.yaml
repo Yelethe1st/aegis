@@ -1,16 +1,60 @@
 # kube-prometheus-stack values for the disposable Kind lab (make
 # monitoring-up). Only what Aegis's own monitoring needs: the Prometheus
 # Operator, one Prometheus and Grafana, plus the kubelet's cAdvisor
-# container metrics that OpenCost prices (ADR 0018). Other cluster component
-# scraping, the default rules, node-exporter, kube-state-metrics and
-# Alertmanager are off to keep the lab small; alerts are read from
-# Prometheus's API (ADR 0012).
+# container metrics that OpenCost prices (ADR 0018), and Alertmanager, which
+# routes each tenant's alerts to that tenant and the platform's to the
+# platform team (ADR 0022). Other cluster component scraping, the default
+# rules, node-exporter and kube-state-metrics are off to keep the lab small.
 crds:
   enabled: true
 defaultRules:
   create: false
 alertmanager:
-  enabled: false
+  enabled: true
+  serviceMonitor:
+    selfMonitor: false
+  # The platform's routing, owned by the platform team. Each tenant's own
+  # routes come from the AlertmanagerConfig in its namespace
+  # (config/alerting), which the operator puts before these routes with
+  # continue: true and a namespace matcher for that tenant's namespace.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      # Platform alerts, and alerts from a namespace with no tenant routes.
+      receiver: platform
+      group_by: [alertname, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        # A copy of every critical alert, a tenant's included: the platform
+        # team runs what tenants' critical alerts often depend on.
+        - receiver: platform
+          matchers: ['severity="critical"']
+    receivers:
+      # Lab: the stand-in receiver (config/alerting/receiver.yaml). A real
+      # environment points this at the platform team's pager or chat.
+      - name: platform
+        webhook_configs:
+          - url: http://alert-receiver.monitoring.svc:8080/platform
+            send_resolved: true
+    inhibit_rules: []
+  alertmanagerSpec:
+    replicas: 1
+    retention: 24h
+    # Only tenant namespaces' routes, labelled as Aegis's, and always
+    # limited to alerts from their own namespace.
+    alertmanagerConfigSelector:
+      matchLabels: {app.kubernetes.io/part-of: aegis}
+    alertmanagerConfigNamespaceSelector:
+      matchExpressions:
+        - {key: platform.aegishq.dev/tenant, operator: Exists}
+    alertmanagerConfigMatcherStrategy:
+      type: OnNamespace
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
 kubeStateMetrics:
   enabled: false
 nodeExporter:
