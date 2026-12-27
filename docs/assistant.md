@@ -37,7 +37,7 @@ changes and, once you approve, write them to files under that directory.
 | Tool | Does |
 | --- | --- |
 | `list_applications` | Applications in the namespace, with readiness and replicas |
-| `describe_application` | Status, Pods (restarts, waiting or termination reasons) and recent Events |
+| `describe_application` | Status, Pods (restarts, waiting or termination reasons, and the last restart's reason, exit code and time) and recent Events |
 | `get_logs` | The last lines of one of the application's Pods, likely secrets redacted |
 | `get_usage` | Each Pod's CPU and memory use against its requests, and the total reserved |
 | `recommend_rightsizing` | Replicas and requests from measured use, as a change to preview |

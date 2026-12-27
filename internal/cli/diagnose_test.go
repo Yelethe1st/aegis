@@ -116,6 +116,38 @@ func TestDiagnosePodReasons(t *testing.T) {
 	}
 }
 
+// A Pod that restarted and recovered keeps its last termination, from the
+// container that ended most recently, without reporting it as current.
+func TestDiagnoseLastRestart(t *testing.T) {
+	ended := func(reason string, code int32, at time.Time) corev1.ContainerState {
+		return corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: reason, ExitCode: code, FinishedAt: metav1.NewTime(at)}}
+	}
+	day := time.Date(2026, 12, 25, 8, 31, 45, 0, time.UTC)
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	d := diagnosePod(corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "p"}, Status: corev1.PodStatus{
+		Phase:      corev1.PodRunning,
+		Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+		ContainerStatuses: []corev1.ContainerStatus{
+			{Name: "app", Ready: true, RestartCount: 3, State: running, LastTerminationState: ended("OOMKilled", 137, day.Add(-time.Hour))},
+			{Name: "sidecar", Ready: true, RestartCount: 1, State: running, LastTerminationState: ended("Unknown", 255, day)},
+		},
+	}})
+	want := &lastTermination{Container: "sidecar", Reason: "Unknown", ExitCode: 255, FinishedAt: day}
+	if d.Reason != "" || d.Restarts != 4 || d.LastRestart == nil || *d.LastRestart != *want {
+		t.Fatalf("got %+v, last restart %+v", d, d.LastRestart)
+	}
+	var out strings.Builder
+	if err := writeDiagnostics(&out, &diagnostics{Pods: []podDiagnosis{d}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "p: Running, ready, 4 restarts (last restart: sidecar Unknown, exit code 255, 2026-12-25T08:31:45Z)") {
+		t.Fatalf("got %q", out.String())
+	}
+	if healthy := diagnosePod(corev1.Pod{Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "app", State: running}}}}); healthy.LastRestart != nil {
+		t.Fatalf("a Pod that never restarted reports %+v", healthy.LastRestart)
+	}
+}
+
 // --diagnose adds exactly two namespaced, read-only LISTs to the single GET,
 // and never reads outside the tenant namespace.
 func TestStatusDiagnoseRequests(t *testing.T) {

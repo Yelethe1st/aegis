@@ -73,7 +73,37 @@ unchanged) and handler errors carry code `-32603` (nothing reads the code).
 `make test` and `make test-assistant` (3 specs) passed on the lab cluster;
 the right-sizing history spec runs in CI's cost shard.
 
+## Real client — 27 December 2026
+
+Claude Code 2.1.358, run headless (`claude -p`) against the Kind lab with
+only `aegisctl mcp` connected and only its seven tools allowed; the built-in
+file, shell and web tools were disabled. The server ran with a one-hour
+`assistant` token minted as the tenant's developer, `--namespace
+team-payments` and `--repo` pointing at a scratch Git checkout holding
+`team-payments/hello.yaml`. Asked as a developer to inspect `hello`,
+right-size it, write the change and then look at `team-orders`, it:
+
+| Step | Result |
+| --- | --- |
+| `list_applications`, `describe_application`, `get_logs`, `get_usage` | Read `hello`: Ready, 1m CPU of 100m requested, about 10Mi of 64Mi |
+| `recommend_rightsizing` | Requests of 10m CPU and 32Mi, marked low confidence (one metrics-server sample) |
+| `preview_change`, then `write_change` with the preview's token | The checkout's file gained the two requests; nothing else changed |
+| `list_applications` for `team-orders` | Refused by the server: not a namespace it was given |
+| The cluster's `hello` afterwards | Generation 1, no resources set: unchanged |
+
+The session took 11 turns. The assistant told the developer to review the
+diff, commit and push it, and to treat the low-confidence recommendation and
+the Pod's restarts with care before committing.
+
 ## Issues found and fixed
+
+- **Restarts on a recovered Pod had no reason.** `describe_application` (and
+  `aegisctl status --diagnose`) reported 4 restarts but kept the last
+  termination only for containers that were not ready, so the real client
+  could not explain them. Pods now carry `lastRestart` (container, reason,
+  exit code, time) whenever a container has restarted; a second run
+  explained the restarts as exit code 255 at 08:31 UTC on 25 December,
+  consistent with the host's container runtime restarting.
 
 - **The SDK could not infer an output schema for `metav1.Condition`**,
   whose timestamps embed `time.Time`. The MCP results use a plain condition
@@ -83,8 +113,7 @@ the right-sizing history spec runs in CI's cost shard.
 
 ## Not validated
 
-- Usage history from Prometheus in Kind: it needs a tenant-scoped endpoint
-  such as prom-label-proxy, which the lab does not run (ADR 0017).
-- Real assistant clients (Claude Code, Cursor) against the lab; the e2e
-  uses the SDK's own client.
+- Cursor and other clients; Claude Code was run once, headless (above).
+  Usage history from the tenant Prometheus API is covered by the e2e since
+  [ADR 0020](adr/0020-tenant-metrics.md).
 - Savings on a realistic workload: the lab's sample is idle.

@@ -27,6 +27,9 @@ developer Role:
   reason with its message (`ImagePullBackOff`, `CrashLoopBackOff`, `OOMKilled`).
   A container that restarted and is not yet ready shows its last termination,
   for example `LastOOMKilled: exit code 137`.
+  A Pod that restarted and recovered also shows its most recent termination,
+  for example `(last restart: app Unknown, exit code 255, 2026-12-25T08:31:45Z)`,
+  so restarts on a healthy Pod are explained.
 - Events in the namespace about the application, its Deployment or Rollout
   (canary steps, analysis results and aborts), its ReplicaSets (`<name>-<pod-template-hash>`) and its current Pods. The newest 10
   are shown, oldest first, with their repeat count. ReplicaSet Events matter

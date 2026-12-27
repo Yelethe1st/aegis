@@ -36,6 +36,16 @@ type podDiagnosis struct {
 	// has terminated (ImagePullBackOff, CrashLoopBackOff, OOMKilled, ...).
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
+	// LastRestart is the most recent container termination, kept even when
+	// the Pod has recovered, so restarts on a healthy Pod are explained.
+	LastRestart *lastTermination `json:"lastRestart,omitempty"`
+}
+
+type lastTermination struct {
+	Container  string    `json:"container"`
+	Reason     string    `json:"reason,omitempty"`
+	ExitCode   int32     `json:"exitCode"`
+	FinishedAt time.Time `json:"finishedAt,omitzero"`
 }
 
 type eventSummary struct {
@@ -112,6 +122,9 @@ func diagnosePod(p corev1.Pod) podDiagnosis {
 	statuses := append(append([]corev1.ContainerStatus{}, p.Status.InitContainerStatuses...), p.Status.ContainerStatuses...)
 	for _, s := range statuses {
 		d.Restarts += s.RestartCount
+		if t := s.LastTerminationState.Terminated; t != nil && (d.LastRestart == nil || t.FinishedAt.After(d.LastRestart.FinishedAt)) {
+			d.LastRestart = &lastTermination{Container: s.Name, Reason: t.Reason, ExitCode: t.ExitCode, FinishedAt: t.FinishedAt.UTC()}
+		}
 		if d.Reason != "" {
 			continue
 		}
@@ -173,6 +186,17 @@ func writeDiagnostics(out io.Writer, d *diagnostics) error {
 			if p.Message != "" {
 				fmt.Fprintf(&b, ": %s", p.Message)
 			}
+		}
+		if r := p.LastRestart; r != nil {
+			fmt.Fprintf(&b, " (last restart: %s", r.Container)
+			if r.Reason != "" {
+				fmt.Fprintf(&b, " %s", r.Reason)
+			}
+			fmt.Fprintf(&b, ", exit code %d", r.ExitCode)
+			if !r.FinishedAt.IsZero() {
+				fmt.Fprintf(&b, ", %s", r.FinishedAt.Format(time.RFC3339))
+			}
+			b.WriteString(")")
 		}
 		b.WriteString("\n")
 	}
