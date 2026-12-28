@@ -18,6 +18,7 @@ spec:
     pods: '20'
     services: '10'
     count/platformapplications.platform.aegishq.dev: '10'
+    count/modeldeployments.platform.aegishq.dev: '5'
     # Databases' volumes (ADR 0021): two 1Gi three-instance databases, or
     # one larger one.
     requests.storage: 10Gi
@@ -122,7 +123,7 @@ kind: Role
 metadata: {name: developer, namespace: team-orders}
 rules:
   - apiGroups: [platform.aegishq.dev]
-    resources: [platformapplications]
+    resources: [platformapplications, modeldeployments]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [apps]
     resources: [deployments]
@@ -208,7 +209,7 @@ kind: Role
 metadata: {name: assistant, namespace: team-orders}
 rules:
   - apiGroups: [platform.aegishq.dev]
-    resources: [platformapplications]
+    resources: [platformapplications, modeldeployments]
     verbs: [get, list, watch]
   - apiGroups: ['']
     resources: [pods, pods/log, events]

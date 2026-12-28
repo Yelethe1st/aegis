@@ -53,3 +53,31 @@ results:
       - team-payments/database-tag-only
       - team-orders/database-unlisted-image
     result: fail
+  - isValidatingPolicy: true
+    policy: aegis-application-images
+    kind: ModelDeployment
+    resources:
+      - team-payments/model-lab-image
+      - team-orders/model-ghcr-digest
+    result: pass
+  - isValidatingPolicy: true
+    policy: aegis-application-images
+    kind: ModelDeployment
+    resources:
+      - team-payments/model-hub-image
+      - team-orders/model-ghcr-tag-only
+    result: fail
+  - isValidatingPolicy: true
+    policy: aegis-pod-images
+    kind: Pod
+    resources:
+      - team-orders/model-server
+      - team-payments/model-lab-volume
+    result: pass
+  - isValidatingPolicy: true
+    policy: aegis-pod-images
+    kind: Pod
+    resources:
+      - team-payments/volume-unapproved-image
+      - team-orders/runtime-other-digest
+    result: fail

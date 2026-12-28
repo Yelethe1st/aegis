@@ -1,0 +1,6 @@
+# Model deployments run llama.cpp's server, pinned by digest (ADR 0024). The
+# tenant pod image policy admits exactly this digest;
+# config/models/images_test.go keeps the two in step.
+- op: add
+  path: /spec/template/spec/containers/0/args/-
+  value: --model-runtime-image=ghcr.io/ggml-org/llama.cpp:server-b13151@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b

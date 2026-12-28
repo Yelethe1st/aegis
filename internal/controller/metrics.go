@@ -21,7 +21,16 @@ var readyDesc = prometheus.NewDesc(
 	[]string{"namespace", "name"}, nil,
 )
 
-// ReadyCollector reports each PlatformApplication's readiness when Prometheus
+// ModelReadyMetricName is the gauge AegisModelDeploymentNotReady uses.
+const ModelReadyMetricName = "aegis_modeldeployment_ready"
+
+var modelReadyDesc = prometheus.NewDesc(
+	ModelReadyMetricName,
+	"1 if the ModelDeployment's Ready condition is True for its current generation, otherwise 0.",
+	[]string{"namespace", "name"}, nil,
+)
+
+// ReadyCollector reports each PlatformApplication's and ModelDeployment's readiness when Prometheus
 // scrapes, read from the manager's cache, like kube-state-metrics does for
 // built-in kinds. Reading at scrape time means a deleted application's series
 // disappears with it, and every replica (not only the leader) reports the
@@ -31,7 +40,10 @@ type ReadyCollector struct {
 	Timeout time.Duration
 }
 
-func (c *ReadyCollector) Describe(ch chan<- *prometheus.Desc) { ch <- readyDesc }
+func (c *ReadyCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- readyDesc
+	ch <- modelReadyDesc
+}
 
 func (c *ReadyCollector) Collect(ch chan<- prometheus.Metric) {
 	timeout := c.Timeout
@@ -49,15 +61,25 @@ func (c *ReadyCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	for i := range apps.Items {
 		app := &apps.Items[i]
-		ch <- prometheus.MustNewConstMetric(readyDesc, prometheus.GaugeValue, readyValue(app), app.Namespace, app.Name)
+		ch <- prometheus.MustNewConstMetric(readyDesc, prometheus.GaugeValue, readyValue(app.Status.Conditions, app.Generation), app.Namespace, app.Name)
+	}
+	var models platform.ModelDeploymentList
+	if err := c.Reader.List(ctx, &models); err != nil {
+		ch <- prometheus.NewInvalidMetric(modelReadyDesc, err)
+		ctrl.Log.WithName("metrics").Error(err, "listing ModelDeployments for metrics")
+		return
+	}
+	for i := range models.Items {
+		m := &models.Items[i]
+		ch <- prometheus.MustNewConstMetric(modelReadyDesc, prometheus.GaugeValue, readyValue(m.Status.Conditions, m.Generation), m.Namespace, m.Name)
 	}
 }
 
 // readyValue is 1 only when Ready is True and was computed for the current
 // spec, the same rule aegisctl status applies.
-func readyValue(app *platform.PlatformApplication) float64 {
-	c := meta.FindStatusCondition(app.Status.Conditions, platform.ConditionReady)
-	if c != nil && c.Status == metav1.ConditionTrue && c.ObservedGeneration >= app.Generation {
+func readyValue(conditions []metav1.Condition, generation int64) float64 {
+	c := meta.FindStatusCondition(conditions, platform.ConditionReady)
+	if c != nil && c.Status == metav1.ConditionTrue && c.ObservedGeneration >= generation {
 		return 1
 	}
 	return 0

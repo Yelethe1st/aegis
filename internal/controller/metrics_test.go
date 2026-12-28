@@ -44,8 +44,20 @@ func TestReadyCollector(t *testing.T) {
 		// Ready for an older spec is not ready for the current one.
 		application("team-orders", "stale", 3, readyCondition(metav1.ConditionTrue, 2)),
 		application("team-orders", "new", 1),
+		&platform.ModelDeployment{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "team-payments", Name: "assistant", Generation: 1},
+			Status:     platform.ModelDeploymentStatus{Conditions: []metav1.Condition{readyCondition(metav1.ConditionTrue, 1)}},
+		},
+		&platform.ModelDeployment{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "team-orders", Name: "loading", Generation: 2},
+			Status:     platform.ModelDeploymentStatus{Conditions: []metav1.Condition{readyCondition(metav1.ConditionFalse, 2)}},
+		},
 	)
 	want := `
+# HELP aegis_modeldeployment_ready 1 if the ModelDeployment's Ready condition is True for its current generation, otherwise 0.
+# TYPE aegis_modeldeployment_ready gauge
+aegis_modeldeployment_ready{name="loading",namespace="team-orders"} 0
+aegis_modeldeployment_ready{name="assistant",namespace="team-payments"} 1
 # HELP aegis_platformapplication_ready 1 if the PlatformApplication's Ready condition is True for its current generation, otherwise 0.
 # TYPE aegis_platformapplication_ready gauge
 aegis_platformapplication_ready{name="new",namespace="team-orders"} 0

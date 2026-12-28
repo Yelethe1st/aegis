@@ -200,7 +200,7 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 // when the object actually changed.
 func (r *ApplicationReconciler) ensureOwned(ctx context.Context, app *platform.PlatformApplication, obj client.Object, kind string, mutate func() error) error {
 	op, err := controllerutil.CreateOrUpdate(ctx, r.Client, obj, func() error {
-		if err := checkOwnership(obj, app); err != nil {
+		if err := checkOwnership(obj, app, "application"); err != nil {
 			return err
 		}
 		if err := controllerutil.SetControllerReference(app, obj, r.Scheme); err != nil {

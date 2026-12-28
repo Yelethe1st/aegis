@@ -38,6 +38,15 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 	application := func(name, ns string) map[string]any {
 		return applicationWithImage(name, ns, "aegis.local/hello:dev")
 	}
+	// A model deployment (ADR 0024). The model image is never loaded into
+	// Kind: these specs check authorization, admission and quota, not serving.
+	modelWithImage := func(name, ns, image string) map[string]any {
+		return map[string]any{
+			"apiVersion": "platform.aegishq.dev/v1alpha1", "kind": "ModelDeployment",
+			"metadata": meta(name, ns), "spec": map[string]any{"model": map[string]any{"image": image, "file": "model.gguf"}},
+		}
+	}
+	model := func(name, ns string) map[string]any { return modelWithImage(name, ns, "aegis.local/models/absent:dev") }
 	probePod := func(name, ns, cpu string) map[string]any {
 		return map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta(name, ns), "spec": map[string]any{
 			"automountServiceAccountToken": false,
@@ -169,6 +178,8 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			// Refuse a populated lab rather than consume its quota or change its policies.
 			Expect(strings.Fields(kubectl("-n", ns, "get", "papp", "-o", "jsonpath={.items[*].metadata.name}"))).
 				To(Equal([]string{"hello"}), "%s must contain only the hello sample; use a fresh lab", ns)
+			Expect(strings.Fields(kubectl("-n", ns, "get", "modeldeployments", "-o", "jsonpath={.items[*].metadata.name}"))).
+				To(BeEmpty(), "%s must contain no model deployments; use a fresh lab", ns)
 			// The platform's own policies only: tenant-isolation, the
 			// database policy from config/tenants, and the databases' egress
 			// that make data-up adds (ADR 0021). None of them admits another
@@ -178,6 +189,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 					"%s has unexpected policies; use a fresh lab", ns)
 			kubectl("-n", ns, "wait", "--for=condition=Ready", "papp/hello", "--timeout=90s")
 			kubectl("-n", ns, "wait", `--for=jsonpath={.status.used.count/platformapplications\.platform\.aegishq\.dev}`, "quota/tenant-budget", "--timeout=90s")
+			kubectl("-n", ns, "wait", `--for=jsonpath={.status.used.count/modeldeployments\.platform\.aegishq\.dev}`, "quota/tenant-budget", "--timeout=90s")
 			create(probePod(run, ns, "50m"), "", "")
 			kubectl("-n", ns, "wait", "--for=condition=Ready", "pod/"+run, "--timeout=90s")
 		}
@@ -233,6 +245,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			actor := developer(src)
 			By("limiting the developer to its own tenant's declarations")
 			access(actor, src, "create", "platformapplications.platform.aegishq.dev", true)
+			access(actor, src, "create", "modeldeployments.platform.aegishq.dev", true)
 			access(actor, src, "list", "events", true) // the controller's Events about its applications
 			// Canary progress and analysis results, read-only (ADR 0013).
 			access(actor, src, "get", "rollouts.argoproj.io", true)
@@ -242,7 +255,8 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			// Secret sync state, read-only (ADR 0016); the Secrets themselves stay unreadable.
 			access(actor, src, "get", "externalsecrets.external-secrets.io", true)
 			access(actor, src, "get", "secretstores.external-secrets.io", true)
-			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"},
+			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"create", "modeldeployments.platform.aegishq.dev"},
+				{"get", "modeldeployments.platform.aegishq.dev"}, {"get", "pods"}, {"list", "events"}, {"get", "secrets"},
 				{"get", "rollouts.argoproj.io"}, {"list", "analysisruns.argoproj.io"}, {"get", "horizontalpodautoscalers.autoscaling"},
 				{"get", "httproutes.gateway.networking.k8s.io"}, {"get", "externalsecrets.external-secrets.io"}, {"get", "secretstores.external-secrets.io"}} {
 				access(actor, dst, vr[0], vr[1], false)
@@ -284,6 +298,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				access(actor, src, vr[0], vr[1], false)
 			}
 			create(application(run+"-forbidden", dst), actor, "is forbidden")
+			create(model(run+"-forbidden-model", dst), actor, "is forbidden")
 			access(actor, src, "list", "clusters.postgresql.cnpg.io", true)
 			access(actor, dst, "list", "clusters.postgresql.cnpg.io", false)
 
@@ -296,13 +311,14 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				Expect(tokenFor(actor, src, sa)).To(BeFalse(), "a developer must not mint a token for %s", sa)
 			}
 			bot := assistant(src)
-			for _, vr := range [][2]string{{"list", "platformapplications.platform.aegishq.dev"}, {"get", "pods"}, {"get", "pods/log"},
+			for _, vr := range [][2]string{{"list", "platformapplications.platform.aegishq.dev"}, {"list", "modeldeployments.platform.aegishq.dev"}, {"get", "pods"}, {"get", "pods/log"},
 				{"list", "events"}, {"list", "pods.metrics.k8s.io"}, {"list", "clusters.postgresql.cnpg.io"}} {
 				access(bot, src, vr[0], vr[1], true)
 				access(bot, dst, vr[0], vr[1], false)
 			}
 			for _, vr := range [][2]string{{"create", "platformapplications.platform.aegishq.dev"}, {"patch", "platformapplications.platform.aegishq.dev"},
 				{"delete", "platformapplications.platform.aegishq.dev"}, {"patch", "deployments.apps"}, {"patch", "deployments.apps/scale"},
+				{"create", "modeldeployments.platform.aegishq.dev"}, {"patch", "modeldeployments.platform.aegishq.dev"}, {"delete", "modeldeployments.platform.aegishq.dev"},
 				{"create", "pods/exec"}, {"create", "pods/portforward"}, {"delete", "pods"}, {"get", "secrets"}, {"get", "deployments.apps"},
 				{"create", "serviceaccounts/token"}, {"get", "externalsecrets.external-secrets.io"}, {"patch", "clusters.postgresql.cnpg.io"}} {
 				access(bot, src, vr[0], vr[1], false)
@@ -337,7 +353,7 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 
 	for i, ns := range Tenants {
 		other := Tenants[1-i]
-		It("enforces CPU, storage and application-count quotas in "+ns, func() {
+		It("enforces CPU, storage, application-count and model-count quotas in "+ns, func() {
 			actor := developer(ns)
 			// Three requested CPUs exceed the tenant's two-CPU aggregate budget.
 			create(probePod(run+"-oversized", ns, "3"), "", "exceeded quota")
@@ -351,6 +367,11 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 				create(application(fmt.Sprintf("%s-%d", run, j), ns), actor, "")
 			}
 			create(application(run+"-overflow", ns), actor, "exceeded quota")
+			// Five model slots (ADR 0024), counted apart from applications.
+			for j := range 5 {
+				create(model(fmt.Sprintf("%s-model-%d", run, j), ns), actor, "")
+			}
+			create(model(run+"-model-overflow", ns), actor, "exceeded quota")
 			By("keeping the other tenant's serving path available")
 			probe(other, "allow", targets[other][0])
 		})
@@ -370,7 +391,14 @@ var _ = Describe("Tenant isolation", Ordered, Label("isolation"), func() {
 			pod := probePod(run+"-unapproved", ns, "10m")
 			pod["spec"].(map[string]any)["containers"].([]map[string]any)[0]["image"] = "busybox:1.37"
 			create(pod, "", "images not from an approved registry")
-			for _, obj := range []string{"papp/" + run + "-tag", "papp/" + run + "-registry", "pod/" + run + "-unapproved"} {
+			By("applying the same rules to a model's image, and to image volumes in any Pod (ADR 0024)")
+			create(modelWithImage(run+"-model-tag", ns, "ghcr.io/yelethe1st/models/smollm2:v1"), actor, "spec.model.image ghcr.io/yelethe1st/models/smollm2:v1 must be pinned by digest")
+			create(modelWithImage(run+"-model-registry", ns, "docker.io/ai/smollm2"+digest), actor, "is not from an approved registry")
+			volumePod := probePod(run+"-volume", ns, "10m")
+			volumePod["spec"].(map[string]any)["volumes"] = []map[string]any{{"name": "model", "image": map[string]string{"reference": "busybox:1.37"}}}
+			create(volumePod, "", "images not from an approved registry")
+			for _, obj := range []string{"papp/" + run + "-tag", "papp/" + run + "-registry", "pod/" + run + "-unapproved",
+				"modeldeployment/" + run + "-model-tag", "modeldeployment/" + run + "-model-registry", "pod/" + run + "-volume"} {
 				Expect(tryKubectl("-n", ns, "get", obj).ExitCode).NotTo(BeZero(), "denied %s was persisted", obj)
 			}
 		})

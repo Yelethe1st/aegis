@@ -51,6 +51,7 @@ done
 # Wait for each tenant's custom-resource quota accounting before admission.
 for tenant in team-payments team-orders; do
   kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.used.count/platformapplications\.platform\.aegishq\.dev}' resourcequota/tenant-budget --timeout=360s
+  kubectl --context kind-aegis -n "$tenant" wait --for=jsonpath='{.status.used.count/modeldeployments\.platform\.aegishq\.dev}' resourcequota/tenant-budget --timeout=360s
 done
 # Once Argo owns an application, Git is the only desired-state writer.
 for tenant in payments orders; do

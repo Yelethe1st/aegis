@@ -59,7 +59,7 @@ matches what the controller writes.
 | A PostgreSQL database with migrations | 11 lines | 5 objects: ServiceAccount, Cluster, ScheduledBackup, Deployment, Service | 208 (19×) | 51 |
 | All of the above | 27 lines | 10 objects: ServiceAccount, ExternalSecret, Cluster, ScheduledBackup, Rollout, 3 Services, HorizontalPodAutoscaler, HTTPRoute | 375 (14×) | 82 |
 
-Once per tenant, the platform team also writes 261 lines for 13 objects
+Once per tenant, the platform team also writes 262 lines for 13 objects
 (namespace, RBAC, quotas, network and admission policy; see
 [`config/tenants`](config/tenants)), which every application in the
 tenant shares and the table leaves out.

@@ -93,3 +93,36 @@ metadata:
   namespace: default
 spec:
   image: nginx:1.27
+---
+# Model deployments (ADR 0024): the model's image follows the same rules.
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: model-lab-image
+  namespace: team-payments
+spec:
+  model: {image: 'aegis.local/models/smollm2-135m-instruct:dev', file: model.gguf}
+---
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: model-ghcr-digest
+  namespace: team-orders
+spec:
+  model: {image: 'ghcr.io/yelethe1st/models/smollm2@sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d', file: model.gguf}
+---
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: model-hub-image
+  namespace: team-payments
+spec:
+  model: {image: 'docker.io/ai/smollm2@sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d', file: model.gguf}
+---
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: model-ghcr-tag-only
+  namespace: team-orders
+spec:
+  model: {image: 'ghcr.io/yelethe1st/models/smollm2:v1', file: model.gguf}

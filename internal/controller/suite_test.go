@@ -56,6 +56,7 @@ var _ = BeforeSuite(func() {
 	testEnv = &envtest.Environment{
 		CRDDirectoryPaths: []string{
 			filepath.Join("..", "..", "config", "crd", "platform.aegishq.dev_platformapplications.yaml"),
+			filepath.Join("..", "..", "config", "crd", "platform.aegishq.dev_modeldeployments.yaml"),
 			// The pinned Argo Rollouts release's Rollout CRD, so the Rollouts
 			// Aegis writes for the Canary strategy meet its real schema.
 			filepath.Join("..", "..", "test", "crds", "argo-rollouts", "rollouts.argoproj.io.yaml"),

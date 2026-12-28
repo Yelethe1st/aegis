@@ -154,11 +154,11 @@ func tcpProbe(port int32) *corev1.Probe {
 	}
 }
 
-// checkOwnership refuses to take over an existing object that this
-// application does not control.
-func checkOwnership(obj client.Object, app *platform.PlatformApplication) error {
-	if obj.GetResourceVersion() != "" && !metav1.IsControlledBy(obj, app) {
-		return fmt.Errorf("refusing to adopt %T %s/%s: not owned by this application", obj, obj.GetNamespace(), obj.GetName())
+// checkOwnership refuses to take over an existing object that owner (an
+// application or a model deployment) does not control.
+func checkOwnership(obj client.Object, owner metav1.Object, ownerKind string) error {
+	if obj.GetResourceVersion() != "" && !metav1.IsControlledBy(obj, owner) {
+		return fmt.Errorf("refusing to adopt %T %s/%s: not owned by this %s", obj, obj.GetNamespace(), obj.GetName(), ownerKind)
 	}
 	return nil
 }

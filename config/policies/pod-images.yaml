@@ -1,7 +1,9 @@
 # Backstop for the application policy: the same image rules for every Pod in
 # a tenant namespace, whoever creates it (the ReplicaSets Aegis generates,
 # CloudNativePG, test probes, or an administrator), plus CloudNativePG's
-# pinned images for databases. labRegistries works as in
+# pinned images for databases and llama.cpp's for model deployments. Image
+# volumes' references (a model deployment's model, ADR 0024) are checked like
+# container images. labRegistries works as in
 # application-images.yaml and must stay the first variable.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
@@ -31,7 +33,8 @@ spec:
       expression: >-
         object.spec.containers.map(c, c.image) +
         object.spec.?initContainers.orValue([]).map(c, c.image) +
-        object.spec.?ephemeralContainers.orValue([]).map(c, c.image)
+        object.spec.?ephemeralContainers.orValue([]).map(c, c.image) +
+        object.spec.?volumes.orValue([]).filter(v, has(v.image)).map(v, v.image.?reference.orValue(''))
     - name: invalid
       expression: variables.refs.filter(r, !isImage(r))
     - name: external
@@ -41,12 +44,16 @@ spec:
     # Only these exact digests, the ones deploy/data/release.env pins, are
     # admitted; scripts/data/verify-images.sh checks the signed ones' Cosign
     # signatures. config/data/images_test.go keeps the three in step.
+    # llama.cpp's server is the LlamaCpp model runtime (ADR 0024), pinned by
+    # the controller's --model-runtime-image; config/models/images_test.go
+    # keeps the two in step.
     - name: platformImages
       expression: >-
         {
         'ghcr.io/cloudnative-pg/cloudnative-pg': 'sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913',
         'ghcr.io/cloudnative-pg/postgresql': 'sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc',
-        'ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar': 'sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0'
+        'ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar': 'sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0',
+        'ghcr.io/ggml-org/llama.cpp': 'sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b'
         }
     - name: unapproved
       expression: >-

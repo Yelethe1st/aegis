@@ -25,7 +25,7 @@ import (
 )
 
 func main() {
-	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway, secretStore, databaseImage, databaseObjectStore, databaseBackupSchedule string
+	var metricsAddr, probes, metricsCertPath, metricsCertName, metricsCertKey, exposureDomain, gateway, secretStore, databaseImage, databaseObjectStore, databaseBackupSchedule, modelRuntimeImage string
 	var secretRefresh time.Duration
 	var leader, secureMetrics, enableHTTP2 bool
 	// The metrics flags follow the Kubebuilder v4 scaffold: HTTPS with
@@ -45,6 +45,7 @@ func main() {
 	flag.StringVar(&databaseImage, "database-image", "", "PostgreSQL image, pinned by digest, that applications' databases run; empty disables databases")
 	flag.StringVar(&databaseObjectStore, "database-object-store", "", "Barman Cloud ObjectStore, in every tenant namespace, that databases are backed up to")
 	flag.StringVar(&databaseBackupSchedule, "database-backup-schedule", "0 0 2 * * *", "When each database takes a base backup, as a six-field cron with seconds first; WAL is archived continuously")
+	flag.StringVar(&modelRuntimeImage, "model-runtime-image", "", "llama.cpp server image, pinned by digest, that ModelDeployments run; empty disables model deployments")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -119,6 +120,17 @@ func main() {
 		Exposure:          exposure,
 		Secrets:           secrets,
 		Databases:         databases,
+	}).SetupWithManager(mgr))
+	// Model deployments need only the runtime image the platform pins (ADR 0024).
+	if modelRuntimeImage != "" && !strings.Contains(modelRuntimeImage, "@sha256:") {
+		must(fmt.Errorf("--model-runtime-image must be pinned by digest, got %q", modelRuntimeImage))
+	}
+	ctrl.Log.Info("configured the model runtime", "modelRuntimeImage", modelRuntimeImage)
+	must((&controller.ModelReconciler{
+		Client:   mgr.GetClient(),
+		Scheme:   scheme,
+		Recorder: mgr.GetEventRecorder("aegis-controller"),
+		Runtime:  controller.ModelRuntimeConfig{Image: modelRuntimeImage},
 	}).SetupWithManager(mgr))
 	// Registered with controller-runtime's registry, next to its reconcile and
 	// work queue metrics, and served on the same endpoint.

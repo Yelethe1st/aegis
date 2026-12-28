@@ -18,7 +18,7 @@ const GroupName = "platform.aegishq.dev"
 
 var GroupVersion = schema.GroupVersion{Group: GroupName, Version: "v1alpha1"}
 var SchemeBuilder = runtime.NewSchemeBuilder(func(s *runtime.Scheme) error {
-	s.AddKnownTypes(GroupVersion, &PlatformApplication{}, &PlatformApplicationList{})
+	s.AddKnownTypes(GroupVersion, &PlatformApplication{}, &PlatformApplicationList{}, &ModelDeployment{}, &ModelDeploymentList{})
 	metav1.AddToGroupVersion(s, GroupVersion)
 	return nil
 })

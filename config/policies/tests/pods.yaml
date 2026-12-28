@@ -98,3 +98,49 @@ metadata:
 spec:
   containers:
     - {name: pgbouncer, image: 'ghcr.io/cloudnative-pg/pgbouncer@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc'}
+---
+# A model deployment's Pod (ADR 0024): the pinned llama.cpp runtime and the
+# model mounted from an image volume.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: model-server
+  namespace: team-orders
+spec:
+  containers:
+    - {name: server, image: 'ghcr.io/ggml-org/llama.cpp:server-b13151@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b'}
+  volumes:
+    - {name: model, image: {reference: 'ghcr.io/yelethe1st/models/smollm2@sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d'}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: model-lab-volume
+  namespace: team-payments
+spec:
+  containers:
+    - {name: server, image: 'ghcr.io/ggml-org/llama.cpp:server-b13151@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b'}
+  volumes:
+    - {name: model, image: {reference: 'aegis.local/models/smollm2-135m-instruct:dev'}}
+---
+# Before, any image volume was admitted: a pinned container could mount an
+# unvetted image's files.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: volume-unapproved-image
+  namespace: team-payments
+spec:
+  containers:
+    - {name: c0, image: 'ghcr.io/yelethe1st/hello@sha256:4f2a7c1e9b3d5a6f8e0c2b4d6a8f0e1c3b5d7a9f1e3c5b7d9a1f3e5c7b9d1a3f'}
+  volumes:
+    - {name: model, image: {reference: 'docker.io/library/busybox:1.37'}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: runtime-other-digest
+  namespace: team-orders
+spec:
+  containers:
+    - {name: server, image: 'ghcr.io/ggml-org/llama.cpp@sha256:0000000000000000000000000000000000000000000000000000000000000000'}

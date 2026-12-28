@@ -1,5 +1,7 @@
-# Tenant applications may only run images Aegis can trace: digest-pinned
-# images from the project's registry.
+# Tenant applications and model deployments may only run images Aegis can
+# trace: digest-pinned images from the project's registry. For a
+# ModelDeployment the checked image is the model's (spec.model.image); the
+# runtime image is the platform's, admitted by aegis-pod-images (ADR 0024).
 #
 # labRegistries is empty here. The Kind overlay (config/overlays/kind, through
 # config/components/lab-registry) sets it to aegis.local, a reserved,
@@ -27,25 +29,27 @@ spec:
       - apiGroups: [platform.aegishq.dev]
         apiVersions: [v1alpha1]
         operations: [CREATE, UPDATE]
-        resources: [platformapplications]
+        resources: [platformapplications, modeldeployments]
   variables:
     - name: labRegistries
       expression: '[]'
+    - name: field
+      expression: "object.kind == 'ModelDeployment' ? 'spec.model.image' : 'spec.image'"
     - name: ref
-      expression: object.spec.image
+      expression: "object.kind == 'ModelDeployment' ? object.spec.model.image : object.spec.image"
     - name: valid
       expression: isImage(variables.ref)
     - name: lab
       expression: variables.valid && image(variables.ref).registry() in variables.labRegistries
   validations:
     - expression: variables.valid
-      messageExpression: "'spec.image ' + variables.ref + ' is not a valid image reference'"
+      messageExpression: "variables.field + ' ' + variables.ref + ' is not a valid image reference'"
       reason: Invalid
     - expression: >-
         !variables.valid || variables.lab ||
         (image(variables.ref).registry() == 'ghcr.io' && image(variables.ref).repository().startsWith('yelethe1st/'))
-      messageExpression: "'spec.image ' + variables.ref + ' is not from an approved registry: use ghcr.io/yelethe1st/' + variables.labRegistries.map(r, ' or ' + r + '/').join('')"
+      messageExpression: "variables.field + ' ' + variables.ref + ' is not from an approved registry: use ghcr.io/yelethe1st/' + variables.labRegistries.map(r, ' or ' + r + '/').join('')"
       reason: Forbidden
     - expression: "!variables.valid || variables.lab || image(variables.ref).containsDigest()"
-      messageExpression: "'spec.image ' + variables.ref + ' must be pinned by digest (@sha256:...)'"
+      messageExpression: "variables.field + ' ' + variables.ref + ' must be pinned by digest (@sha256:...)'"
       reason: Forbidden

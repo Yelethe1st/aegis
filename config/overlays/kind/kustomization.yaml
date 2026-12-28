@@ -14,3 +14,5 @@ patches:
     target: {kind: Deployment, name: aegis-controller, namespace: aegis-system}
   - path: controller-databases.yaml
     target: {kind: Deployment, name: aegis-controller, namespace: aegis-system}
+  - path: controller-models.yaml
+    target: {kind: Deployment, name: aegis-controller, namespace: aegis-system}
