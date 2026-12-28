@@ -112,6 +112,10 @@ being Ready as proof that a model or agent is behaving correctly.
 
 ### Model serving
 
+First slice, experimental and on Kind only: CPU serving of an immutable model
+with llama.cpp ([model deployments](models.md), ADR 0024). The rest of this
+section is still target.
+
 - Offer supported serving profiles for CPU and GPU inference, including
   autoscaling behavior, concurrency, batching, warm-up, model loading, and
   graceful termination.
