@@ -29,7 +29,9 @@ for env in dev prod; do
   for dir in gitops/environments/"$env"/team-*/; do
     team=$(basename "$dir")
     rendered=$work/$env-$team.yaml
-    kubectl kustomize "$dir" > "$rendered"
+    # Argo CD reads each tenant directory as plain manifests (one file per
+    # declaration), so the gate reads the same files.
+    for f in "$dir"*.yaml; do cat "$f"; echo ---; done > "$rendered"
     apps=$(grep -c '^kind: PlatformApplication$' "$rendered" || true)
     [ "$apps" -gt 0 ] || { echo "FAIL $env/$team declares no PlatformApplication" >&2; failed=1; continue; }
     if grep -E '^  namespace: ' "$rendered" | grep -v -q -x "  namespace: $team"; then

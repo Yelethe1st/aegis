@@ -201,9 +201,10 @@ var _ = Describe("GitOps delivery", Ordered, Label("gitops"), func() {
 		// Keep hello in the tree so the sync set is never empty.
 		dir := filepath.Dir(payments)
 		extra := strings.NewReplacer("name: hello", "name: gitops-prune-check", "replicas: 1", "replicas: 0").Replace(readFile(payments))
+		// Argo CD reads the tenant directory as plain manifests, so a new
+		// file is a new declaration: no index to edit (a Backstage template's
+		// pull request adds exactly one file).
 		writeFile(filepath.Join(dir, "prune-check.yaml"), extra)
-		kustomization := filepath.Join(dir, "kustomization.yaml")
-		writeFile(kustomization, strings.Replace(readFile(kustomization), "[application.yaml]", "[application.yaml, prune-check.yaml]", 1))
 		waitSynced(commit("Add temporary application for prune validation"), "Healthy")
 		Eventually(func() int {
 			return tryKubectl("-n", "team-payments", "get", "deployment", "gitops-prune-check").ExitCode

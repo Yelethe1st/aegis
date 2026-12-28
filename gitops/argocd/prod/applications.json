@@ -14,7 +14,8 @@
         "source": {
           "repoURL": "https://github.com/Yelethe1st/aegis.git",
           "targetRevision": "main",
-          "path": "gitops/environments/prod/team-payments"
+          "path": "gitops/environments/prod/team-payments",
+          "directory": {"recurse": false, "exclude": "kustomization.yaml"}
         },
         "destination": {
           "server": "https://kubernetes.default.svc",
@@ -52,7 +53,8 @@
         "source": {
           "repoURL": "https://github.com/Yelethe1st/aegis.git",
           "targetRevision": "main",
-          "path": "gitops/environments/prod/team-orders"
+          "path": "gitops/environments/prod/team-orders",
+          "directory": {"recurse": false, "exclude": "kustomization.yaml"}
         },
         "destination": {
           "server": "https://kubernetes.default.svc",

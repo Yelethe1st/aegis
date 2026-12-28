@@ -27,7 +27,11 @@ without exposing an Argo API/UI or configuring SSO. ApplicationSet is inactive.
 The platform's Kubernetes administrator manages Argo resources through kubectl.
 
 The fixture is a **real local Git repository** at `.local/gitops/repo`, initially
-seeded from `gitops/environments`. Each tenant has a self-contained Kustomize root.
+seeded from `gitops/environments`. Each tenant has one directory that Argo CD
+reads as plain manifests (a Directory source, not a Kustomize root), one file per
+declaration: adding an application is adding a file, with no index to edit, so a
+reviewed pull request from a template is self-contained. A `kustomization.yaml` in
+a fixture seeded before this layout is excluded, not applied.
 The bootstrap preserves existing fixture history on repeat runs. Committed content
 is published to the internal Git daemon; only Argo's repo-server can reach it under
 the installed NetworkPolicy. There is no network Git push endpoint. Publishing uses

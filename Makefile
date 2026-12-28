@@ -134,9 +134,9 @@ SCHEMA_TEMPLATE = {{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.jso
 # No published schema covers CustomResourceDefinition itself; the generated
 # CRD is instead loaded into a real API server by every envtest run.
 kubeconform:
-	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/cost config/scanning config/tenant-metrics config/lab-ca config/data/kind config/data/monitoring config/alerting config/models config/delivery config/gateway config/secrets/kind config/samples gitops/argocd/dev gitops/argocd/prod gitops/environments/dev gitops/environments/prod; do \
+	{ for k in config/overlays/kind config/overlays/eks config/prometheus config/cost config/scanning config/tenant-metrics config/lab-ca config/data/kind config/data/monitoring config/alerting config/models config/delivery config/gateway config/secrets/kind config/samples gitops/argocd/dev gitops/argocd/prod; do \
 		kubectl kustomize "$$k" && echo ---; done; \
-	  for f in deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml deploy/opencost/namespace.yaml deploy/trivy-operator/namespace.yaml; do \
+	  for f in gitops/environments/*/team-*/*.yaml deploy/argocd/git-fixture.yaml deploy/argocd/tenant-rbac.yaml deploy/opencost/namespace.yaml deploy/trivy-operator/namespace.yaml; do \
 		cat "$$f" && echo ---; done; \
 	  go run ./cmd/aegisctl render --name rendered --namespace team-payments --image registry.example.com/rendered:v1; \
 	} | $(KUBECONFORM) -strict -summary -kubernetes-version $(KUBECONFORM_K8S_VERSION) \

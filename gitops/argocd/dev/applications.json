@@ -14,7 +14,8 @@
         "source": {
           "repoURL": "git://aegis-git.argocd.svc.cluster.local:9418/repo.git",
           "targetRevision": "main",
-          "path": "environments/dev/team-payments"
+          "path": "environments/dev/team-payments",
+          "directory": {"recurse": false, "exclude": "kustomization.yaml"}
         },
         "destination": {
           "server": "https://kubernetes.default.svc",
@@ -52,7 +53,8 @@
         "source": {
           "repoURL": "git://aegis-git.argocd.svc.cluster.local:9418/repo.git",
           "targetRevision": "main",
-          "path": "environments/dev/team-orders"
+          "path": "environments/dev/team-orders",
+          "directory": {"recurse": false, "exclude": "kustomization.yaml"}
         },
         "destination": {
           "server": "https://kubernetes.default.svc",
