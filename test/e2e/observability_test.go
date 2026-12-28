@@ -103,7 +103,7 @@ var _ = Describe("Observability", Ordered, Label("observability"), func() {
 				}
 			}
 			g.Expect(names).To(ConsistOf("AegisControllerDown", "AegisReconcileErrorsHigh", "AegisReconcileSlow",
-				"AegisWorkQueueBacklog", "AegisApplicationNotReady"))
+				"AegisWorkQueueBacklog", "AegisApplicationNotReady", "AegisModelDeploymentNotReady"))
 		}).WithTimeout(3 * time.Minute).Should(Succeed())
 		// A Prometheus that has just started can evaluate AegisControllerDown
 		// before its first scrape of the controller and hold it pending until
