@@ -1,0 +1,9 @@
+apiVersion: platform.aegishq.dev/v1alpha1
+kind: PlatformApplication
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+spec:
+  image: ${{ values.image }}
+  port: ${{ values.port }}
+  replicas: ${{ values.replicas }}

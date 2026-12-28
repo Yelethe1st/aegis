@@ -1,0 +1,39 @@
+# The Aegis part of a Backstage app-config (ADR 0025), for an existing
+# Backstage instance. Merge it into your app-config.production.yaml and change
+# the organization, repository and URLs to your GitOps repository.
+#
+# Backstage packages this needs (backend), as the Backstage docs install them:
+#   @backstage/plugin-catalog-backend-module-github    (catalog.providers.github)
+#   @backstage/plugin-scaffolder-backend-module-github (publish:github:pull-request)
+#
+# Deliberately absent: a kubernetes: section. Backstage holds no Kubernetes
+# credential for Aegis. It reads Git and opens pull requests; Argo CD applies
+# what is merged.
+integrations:
+  github:
+    - host: github.com
+      apps:
+        # A GitHub App installed on the GitOps repository only, with
+        # Contents: read and write, Pull requests: read and write, Metadata:
+        # read. Keep the credentials file out of Git.
+        - $include: github-app-aegis-credentials.yaml
+
+catalog:
+  # Replaces the default (Component, API, Location), so list those too.
+  rules:
+    - allow: [Component, API, Location, Group, Template]
+  providers:
+    github:
+      aegis:
+        organization: Yelethe1st
+        catalogPath: /gitops/catalog/**/*.yaml
+        filters:
+          repository: '^aegis$'
+        schedule:
+          frequency: { minutes: 30 }
+          timeout: { minutes: 3 }
+  locations:
+    - type: url
+      target: https://github.com/Yelethe1st/aegis/blob/main/deploy/backstage/templates/platform-application/template.yaml
+    - type: url
+      target: https://github.com/Yelethe1st/aegis/blob/main/deploy/backstage/platform-group.yaml

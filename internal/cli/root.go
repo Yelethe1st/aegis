@@ -29,7 +29,7 @@ func NewRootCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
-	root.AddCommand(newRenderCommand(), newValidateCommand(), newStatusCommand(), newMCPCommand())
+	root.AddCommand(newRenderCommand(), newValidateCommand(), newStatusCommand(), newCatalogCommand(), newMCPCommand())
 	return root
 }
 

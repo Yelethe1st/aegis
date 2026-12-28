@@ -1,0 +1,9 @@
+# The team that owns the Aegis template (spec.owner in templates/).
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform
+  description: The team that runs Aegis
+spec:
+  type: team
+  children: []

@@ -1,0 +1,83 @@
+# Backstage Software Template: a new Aegis application, delivered as a pull
+# request to the GitOps repository (ADR 0025). It adds two files and nothing
+# else: the PlatformApplication in the dev environment and its catalog entity.
+# It never talks to Kubernetes; Argo CD applies the declaration once the pull
+# request is reviewed and merged, and promotion to prod is a separate reviewed
+# commit (ADR 0010).
+#
+# The form's checks are a convenience. The gate is CI on the pull request:
+# kubeconform against the CRD, the catalog check, and the promotion gate
+# (Kyverno policies and the team's image signature). Adopters: set repoUrl
+# below to your GitOps repository.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aegis-platform-application
+  title: Aegis application
+  description: Open a pull request that declares a new application on Aegis, in the dev environment.
+  tags: [aegis, kubernetes, gitops]
+spec:
+  owner: group:default/platform
+  type: service
+  parameters:
+    - title: Application
+      required: [name, namespace, image]
+      properties:
+        name:
+          title: Name
+          description: The application's name, also its Deployment and Service name.
+          type: string
+          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+          maxLength: 63
+        namespace:
+          title: Tenant namespace
+          description: Your team's Aegis namespace, for example team-payments.
+          type: string
+          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+          maxLength: 63
+        image:
+          title: Image
+          description: Your team's signed release, pinned by digest (registry/repository@sha256:...).
+          type: string
+          pattern: '^[^@\s]+@sha256:[a-f0-9]{64}$'
+        port:
+          title: Port
+          type: integer
+          default: 8080
+          minimum: 1
+          maximum: 65535
+        replicas:
+          title: Replicas
+          type: integer
+          default: 1
+          minimum: 0
+          maximum: 100
+  steps:
+    - id: declaration
+      name: Write the declaration and its catalog entity
+      action: fetch:template
+      input:
+        url: ./skeleton
+        values:
+          name: ${{ parameters.name }}
+          namespace: ${{ parameters.namespace }}
+          image: ${{ parameters.image }}
+          port: ${{ parameters.port }}
+          replicas: ${{ parameters.replicas }}
+    - id: pullRequest
+      name: Open the pull request
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?repo=aegis&owner=Yelethe1st
+        branchName: aegis/new-${{ parameters.namespace }}-${{ parameters.name }}
+        title: Declare ${{ parameters.namespace }}/${{ parameters.name }} in dev
+        description: |
+          Adds the PlatformApplication `${{ parameters.namespace }}/${{ parameters.name }}`
+          to the dev environment and its Backstage catalog entity, from the Aegis
+          Backstage template. Argo CD applies it after review and merge.
+
+          Opened by the portal's GitHub App: confirm with the requester before approving.
+  output:
+    links:
+      - title: Pull request
+        url: ${{ steps.pullRequest.output.remoteUrl }}

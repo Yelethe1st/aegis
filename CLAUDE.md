@@ -68,6 +68,7 @@ repo as technical debt to fix, not choices to keep.
 | Roadmap: observability | Prometheus Operator docs (including Alerting: Alertmanager, `AlertmanagerConfig`, matcher strategy); Alertmanager docs (routing tree, `continue`, receivers); OpenTelemetry docs; controller-runtime metrics; ADR 0023 |
 | Roadmap: progressive delivery | Argo Rollouts docs |
 | AI/ML workloads | Kubernetes docs: Image volumes (`volumes[].image`), Pod Security Standards; llama.cpp server README (flags, `/health`, `--metrics`); KServe docs (InferenceService, modelcars) for the deferred alternative; ADR 0022 (direction) and ADR 0024 (model deployments) |
+| Developer portal (Backstage) | Backstage docs: Descriptor Format of Catalog Entities, Well-known Annotations, Writing Templates, Builtin actions (`fetch:template`, `publish:github:pull-request`), GitHub Discovery, GitHub Apps, Catalog Configuration (rules); Argo CD docs: Directory sources; ADR 0025 |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
 
 ## Response format
@@ -153,6 +154,7 @@ make data-up && make test-data                       # CloudNativePG databases, 
 make models-up && make test-models                   # experimental ModelDeployment: llama.cpp on CPU, model as image volume (after monitoring-up)
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
+make catalog           # regenerate gitops/catalog (Backstage entities) from the GitOps declarations
 make test-policies     # Kyverno CLI tests for the kind and eks policies
 make test-promotion    # GitOps promotion gate (network, full Git history)
 make infra-check       # Terraform fmt, validate, mocked tests, Trivy (no AWS account)
