@@ -67,6 +67,7 @@ repo as technical debt to fix, not choices to keep.
 | Cost attribution | OpenCost docs (Helm install, Prometheus configuration, on-prem custom pricing, allocation API, exported metrics); Prometheus docs (recording rules, naming); ADR 0003 (Aegis leads OpenCost; Atlas reuses it); ADR 0018 |
 | Roadmap: observability | Prometheus Operator docs (including Alerting: Alertmanager, `AlertmanagerConfig`, matcher strategy); Alertmanager docs (routing tree, `continue`, receivers); OpenTelemetry docs; controller-runtime metrics; ADR 0023 |
 | Roadmap: progressive delivery | Argo Rollouts docs |
+| AI/ML workloads | Kubernetes docs: Image volumes (`volumes[].image`), Pod Security Standards; llama.cpp server README (flags, `/health`, `--metrics`); KServe docs (InferenceService, modelcars) for the deferred alternative; ADR 0022 (direction) and ADR 0024 (model deployments) |
 | Network and TLS | Gateway API docs (HTTPRoute, Gateway listeners, security model); Envoy Gateway docs; cert-manager docs (CA issuer, Gateway usage); Argo Rollouts Gateway API plugin; ADR 0015 |
 
 ## Response format
@@ -125,7 +126,9 @@ running as CloudNativePG's UID 26, the unsigned Barman Cloud sidecar admitted
 by digest alone, and the lab's static backup keys are recorded in
 [ADR 0021](docs/adr/0021-application-databases.md). The lab's webhook-sink
 alert receivers and its single Alertmanager replica are recorded in
-[ADR 0023](docs/adr/0023-alert-routing.md).
+[ADR 0023](docs/adr/0023-alert-routing.md). The lab's locally built, unsigned
+model images and the llama.cpp runtime admitted by digest alone are recorded in
+[ADR 0024](docs/adr/0024-model-deployments.md).
 
 ## Commands
 
@@ -147,6 +150,7 @@ make cost-up && make test-cost                   # OpenCost, cost per tenant and
 make scanning-up && make test-scanning           # Trivy Operator, reports per tenant, planted secret never shown (after monitoring-up)
 make tenant-metrics-up && make test-tenant-metrics   # tenant-scoped Prometheus API (after monitoring-up, cost-up, scaling-up)
 make data-up && make test-data                       # CloudNativePG databases, per-tenant backups, measured restore, database alerts (after monitoring-up)
+make models-up && make test-models                   # experimental ModelDeployment: llama.cpp on CPU, model as image volume (after monitoring-up)
 make test-assistant    # aegisctl mcp with the tenant's assistant token, after scaling-up
 make gitops-up && make test-gitops
 make test-policies     # Kyverno CLI tests for the kind and eks policies

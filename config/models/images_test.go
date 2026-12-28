@@ -1,5 +1,5 @@
 // Package models holds no code; its test checks that the model runtime's
-// image pin agrees with the tenant image policy (ADR 0024).
+// image pins agree with each other and with the tenant image policy (ADR 0024).
 package models
 
 import (
@@ -28,5 +28,13 @@ func TestRuntimePinAgrees(t *testing.T) {
 	want := "'" + string(flag[1]) + "': '" + string(flag[2]) + "'"
 	if !strings.Contains(string(policy), want) {
 		t.Errorf("pod-images.yaml does not admit %s", want)
+	}
+	release, err := os.ReadFile("../../deploy/models/release.env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := strings.TrimPrefix(regexp.MustCompile(`--model-runtime-image=\S+`).FindString(string(overlay)), "--model-runtime-image=")
+	if !strings.Contains(string(release), "\nLLAMACPP_IMAGE="+pinned+"\n") {
+		t.Errorf("deploy/models/release.env does not pin LLAMACPP_IMAGE=%s", pinned)
 	}
 }

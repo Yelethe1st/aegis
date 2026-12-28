@@ -114,7 +114,9 @@ What the lab provides, checked rather than assumed:
 | `ModelDeployment` API, the `LlamaCpp` profile, `aegisctl validate` | Experimental (`v1alpha1`); unit and envtest tests |
 | Controller: Deployment with the model as an image volume, Service, status, rollout reasons, cleanup | Implemented; envtest tests |
 | Tenant RBAC, model quota, model and image-volume admission | Implemented; Kyverno CLI tests and the two-tenant isolation suite on Kind |
-| CPU serving of a GGUF model end to end, rollback by revert, runtime metrics, the not-Ready alert | In progress: Kind evidence pending (`make test-models`) |
+| CPU serving of a GGUF model end to end, serving kept through a failed rollout, rollback by revert, runtime metrics | Implemented; Kind evidence only (`make test-models`, [validation](../validation-models.md)) |
+| The not-Ready alert | Implemented; promtool tests |
+| Argo CD syncing `ModelDeployment`s from Git | Planned: the Argo CD resource inclusions, AppProjects and tenant sync Roles list only `PlatformApplication` |
 | Model artifacts published and signed in the project registry; signature check at admission | Planned (publishing needs authorization) |
 | Cost per model, autoscaling, canary, GPU profiles, a second runtime (KServe, vLLM) | Planned, each with its own decision |
 | `aegisctl status` and MCP tools for models | Planned |
@@ -147,6 +149,10 @@ What the lab provides, checked rather than assumed:
   llama.cpp's upstream image by digest. Publishing and signing both in the
   project registry needs authorization to publish, which this slice does
   not have.
+- **The runtime is admitted by digest alone.** The pod image policy admits
+  llama.cpp's image at exactly the pinned digest, as it does CloudNativePG's
+  unsigned sidecar (ADR 0021). llama.cpp does not publish Cosign signatures
+  that a policy could check.
 
 ## Consequences
 

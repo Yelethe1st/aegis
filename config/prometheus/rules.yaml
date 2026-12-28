@@ -59,3 +59,13 @@ spec:
             summary: '{{ $labels.namespace }}/{{ $labels.name }} has not been Ready for 15 minutes.'
             description: 'Run: aegisctl status --name {{ $labels.name }} --namespace {{ $labels.namespace }} --diagnose'
             runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/application-not-ready.md
+        - alert: AegisModelDeploymentNotReady
+          # A model that has not loaded on every replica of its current
+          # spec (ADR 0024). The namespace label routes it to the tenant.
+          expr: max by (namespace, name) (aegis_modeldeployment_ready{job="aegis-controller-metrics"}) == 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.name }}: the model has not been Ready for 15 minutes.'
+            description: 'Run: kubectl -n {{ $labels.namespace }} describe modeldeployment {{ $labels.name }}'
+            runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/model-deployments.md#aegismodeldeploymentnotready

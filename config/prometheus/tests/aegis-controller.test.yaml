@@ -159,3 +159,21 @@ tests:
               summary: team-payments/hello has not been Ready for 15 minutes.
               description: 'Run: aegisctl status --name hello --namespace team-payments --diagnose'
               runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/application-not-ready.md
+
+  - name: a model that does not load for 15 minutes alerts its tenant; one that recovers does not
+    interval: 1m
+    input_series:
+      - {series: 'aegis_modeldeployment_ready{job="aegis-controller-metrics", instance="a", namespace="team-payments", name="assistant"}', values: '0x30'}
+      - {series: 'aegis_modeldeployment_ready{job="aegis-controller-metrics", instance="b", namespace="team-payments", name="assistant"}', values: '0x30'}
+      # Loading takes 8 minutes, then it serves.
+      - {series: 'aegis_modeldeployment_ready{job="aegis-controller-metrics", instance="a", namespace="team-orders", name="summarizer"}', values: '0x8 1x22'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: AegisModelDeploymentNotReady, exp_alerts: []} # pending
+      - eval_time: 20m
+        alertname: AegisModelDeploymentNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: team-payments, name: assistant}
+            exp_annotations:
+              summary: 'team-payments/assistant: the model has not been Ready for 15 minutes.'
+              description: 'Run: kubectl -n team-payments describe modeldeployment assistant'
+              runbook_url: https://github.com/Yelethe1st/aegis/blob/main/docs/runbooks/model-deployments.md#aegismodeldeploymentnotready

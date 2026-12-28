@@ -1,0 +1,30 @@
+# Scrapes llama.cpp's server (--metrics, on the port named http) in every
+# model deployment's Pods, in any namespace. Aegis labels them
+# platform.aegishq.dev/model=<name>; tenants cannot create Pods, so only the
+# platform's model servers match. Each tenant's tenant-isolation
+# NetworkPolicy already admits the platform Prometheus to that port.
+#
+# The target's namespace always wins (honorLabels false), so the
+# tenant-scoped Prometheus API (ADR 0020) shows each tenant its own models.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: aegis-models
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchExpressions:
+      - {key: platform.aegishq.dev/model, operator: Exists}
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      honorLabels: false
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_platform_aegishq_dev_model]
+          targetLabel: model
+      # The runtime's own series: tokens, request latency, slot use.
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          action: keep
+          regex: llamacpp:.+

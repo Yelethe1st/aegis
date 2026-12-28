@@ -42,8 +42,11 @@ func run(args []string) error {
 		load(ctx, args[1], perSecond)
 		return nil
 	}
+	if len(args) == 2 && args[0] == "complete" {
+		return complete(args[1])
+	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe tcp HOST:PORT | probe load TARGET [PER_SECOND] | probe sink ADDRESS")
+		return fmt.Errorf("usage: probe {allow|deny|dns-udp|dns-tcp} TARGET | probe tcp HOST:PORT | probe load TARGET [PER_SECOND] | probe sink ADDRESS | probe complete MODEL_URL")
 	}
 	mode, target := args[0], args[1]
 	if mode == "load" {
@@ -113,6 +116,45 @@ func run(args []string) error {
 		return fmt.Errorf("unexpected HTTP response %s %q", response.Status, body)
 	}
 	fmt.Printf("PASS reachable %s\n", target)
+	return nil
+}
+
+// complete asks a model deployment's OpenAI-compatible API (ADR 0024) for a
+// short chat completion and checks that it generated text.
+func complete(base string) error {
+	request, err := json.Marshal(map[string]any{
+		"messages":   []map[string]string{{"role": "user", "content": "Name one colour."}},
+		"max_tokens": 16,
+	})
+	if err != nil {
+		return err
+	}
+	c := http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	response, err := c.Post(strings.TrimSuffix(base, "/")+"/v1/chat/completions", "application/json", strings.NewReader(string(request)))
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	var reply struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage struct {
+			CompletionTokens int `json:"completion_tokens"`
+		} `json:"usage"`
+	}
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected HTTP response %s", response.Status)
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&reply); err != nil {
+		return err
+	}
+	if len(reply.Choices) == 0 || strings.TrimSpace(reply.Choices[0].Message.Content) == "" || reply.Usage.CompletionTokens == 0 {
+		return fmt.Errorf("the model generated no text")
+	}
+	fmt.Printf("PASS completed %s tokens=%d\n", base, reply.Usage.CompletionTokens)
 	return nil
 }
 
