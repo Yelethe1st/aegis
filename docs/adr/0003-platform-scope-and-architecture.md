@@ -153,7 +153,15 @@ defined status semantics.
 - No universal DevOps technology list exists. This scope is a broad,
   representative AWS/Kubernetes platform stack, not a claim of complete coverage.
 
-### Companion project: Atlas
+### Historical companion project boundary
+
+The following Atlas separation was the original decision. Its exclusion of GPU
+workloads, model artefacts and Kueue is superseded by
+[ADR 0022](0022-ai-ml-platform-direction.md). The table is retained as history;
+current product direction and acceptance gates are in
+[AI and ML platform direction](../ai-ml-platform.md).
+
+### Companion project: Atlas (historical)
 
 Atlas is a separate project and repository: a GPU platform for LLM serving,
 fine-tuning and training. Aegis stays the general application platform for CPU

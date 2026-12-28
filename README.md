@@ -15,6 +15,12 @@ lab. AWS/EKS and data services remain subsequent milestones. See the complete
 [implementation roadmap](docs/roadmap.md). The platform is deployed through
 per-environment Kustomize overlays: see [environments](docs/environments.md).
 
+The product direction now includes secure deployment and operations for AI
+agents and ML workloads, including GPU-backed jobs and model serving. This is a
+target, not a claim about current implementation; see the
+[AI/ML platform direction](docs/ai-ml-platform.md) and
+[ADR 0022](docs/adr/0022-ai-ml-platform-direction.md).
+
 ```mermaid
 flowchart LR
     Developer --> CLI["aegisctl render / validate"]
